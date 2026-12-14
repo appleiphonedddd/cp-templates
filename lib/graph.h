@@ -2,9 +2,12 @@
  * graph.h — graphs: CSR adjacency + BFS / Dijkstra / 0-1 BFS /
  *           Bellman-Ford / topological sort / tree parent & depth
  *
- *   Edge *es = ALLOC(Edge, m);
- *   for i: es[i] = make_edge(read_int() - 1, read_int() - 1, read_ll());
+ *   Edge *es = read_edges(m, true, true);        // m lines "u v w", 1-indexed in the input
  *   Graph g; graph_build(&g, n, es, m, false);   // false = undirected
+ *
+ *   Or by hand (read into variables first: see the warning in base.h):
+ *     int u = read_int() - 1, v = read_int() - 1;
+ *     es[i] = make_edge(u, v, read_ll());
  *
  *   Neighbors of v:
  *     for (int k = g.start[v]; k < g.start[v + 1]; k++) { int to = g.to[k]; ll w = g.w[k]; }
@@ -24,6 +27,20 @@ typedef struct { int n, m; int *start, *to, *eid; ll *w; } Graph;   /* eid[k] = 
 #define EACH(k, g, v) for (int k = (g).start[v]; k < (g).start[(v) + 1]; k++)
 
 static inline Edge make_edge(int u, int v, ll w) { Edge e; e.u = u; e.v = v; e.w = w; return e; }
+
+/* Read m edges "u v" (weighted = false, w = 1) or "u v w" in input order.
+ * one_indexed = true subtracts 1 from u and v. Returns a malloc'd array. */
+static inline Edge *read_edges(int m, bool one_indexed, bool weighted) {
+    Edge *es = (Edge *)malloc(sizeof(Edge) * (size_t)(m + 1));
+    for (int i = 0; i < m; i++) {
+        int u = read_int();
+        int v = read_int();
+        ll w = weighted ? read_ll() : 1;
+        if (one_indexed) { u--; v--; }
+        es[i] = make_edge(u, v, w);
+    }
+    return es;
+}
 
 static inline void graph_build(Graph *g, int n, const Edge *es, int m, bool directed) {
     int tot = directed ? m : 2 * m;

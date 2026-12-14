@@ -13,6 +13,10 @@
  *        MinSeg_max_right(&t, l, f);   // largest r with f(op(a[l..r-1])) == true
  *        MinSeg_min_left(&t, r, f);    // smallest l with f(op(a[l..r-1])) == true
  *
+ *   Predicate with parameters, no globals needed (ctx is passed through):
+ *        static bool le(ll s, void *ctx) { return s <= *(ll *)ctx; }
+ *        ll lim = 100;  SumSeg_max_right_ctx(&t, l, le, &lim);
+ *
  *   Search with a named predicate instead of a function pointer. Not faster in
  *   practice (in a single-file program GCC/Clang -O2 already inline the pointer
  *   version); use whichever you find more convenient:
@@ -46,11 +50,16 @@
         for (int i = t->size - 1; i >= 1; i--) Name##_update_(t, i);               \
     }                                                                              \
     static inline void Name##_set(Name *t, int p, S x) {                           \
+        CP_ASSERT(0 <= p && p < t->n, #Name "_set: index out of range");           \
         p += t->size; t->d[p] = x;                                                 \
         for (int i = 1; i <= t->log; i++) Name##_update_(t, p >> i);               \
     }                                                                              \
-    static inline S Name##_get(const Name *t, int p) { return t->d[p + t->size]; } \
+    static inline S Name##_get(const Name *t, int p) {                             \
+        CP_ASSERT(0 <= p && p < t->n, #Name "_get: index out of range");           \
+        return t->d[p + t->size];                                                  \
+    }                                                                              \
     static inline S Name##_prod(const Name *t, int l, int r) {                     \
+        CP_ASSERT(0 <= l && l <= r && r <= t->n, #Name "_prod: bad range [l, r)"); \
         S sml = e(), smr = e();                                                    \
         l += t->size; r += t->size;                                                \
         while (l < r) {                                                            \
@@ -89,6 +98,43 @@
                 while (r < t->size) {                                              \
                     r = 2 * r + 1;                                                 \
                     if (f(op(t->d[r], sm))) { sm = op(t->d[r], sm); r--; }         \
+                }                                                                  \
+                return r + 1 - t->size;                                            \
+            }                                                                      \
+            sm = op(t->d[r], sm);                                                  \
+        } while ((r & -r) != r);                                                   \
+        return 0;                                                                  \
+    }                                                                              \
+    static inline int Name##_max_right_ctx(const Name *t, int l, bool (*f)(S, void *), void *ctx) { \
+        CP_ASSERT(0 <= l && l <= t->n, #Name "_max_right: bad l");                 \
+        if (l == t->n) return t->n;                                                \
+        l += t->size;                                                              \
+        S sm = e();                                                                \
+        do {                                                                       \
+            while (l % 2 == 0) l >>= 1;                                            \
+            if (!f(op(sm, t->d[l]), ctx)) {                                        \
+                while (l < t->size) {                                              \
+                    l = 2 * l;                                                     \
+                    if (f(op(sm, t->d[l]), ctx)) { sm = op(sm, t->d[l]); l++; }    \
+                }                                                                  \
+                return l - t->size;                                                \
+            }                                                                      \
+            sm = op(sm, t->d[l]); l++;                                             \
+        } while ((l & -l) != l);                                                   \
+        return t->n;                                                               \
+    }                                                                              \
+    static inline int Name##_min_left_ctx(const Name *t, int r, bool (*f)(S, void *), void *ctx) { \
+        CP_ASSERT(0 <= r && r <= t->n, #Name "_min_left: bad r");                  \
+        if (r == 0) return 0;                                                      \
+        r += t->size;                                                              \
+        S sm = e();                                                                \
+        do {                                                                       \
+            r--;                                                                   \
+            while (r > 1 && (r % 2)) r >>= 1;                                      \
+            if (!f(op(t->d[r], sm), ctx)) {                                        \
+                while (r < t->size) {                                              \
+                    r = 2 * r + 1;                                                 \
+                    if (f(op(t->d[r], sm), ctx)) { sm = op(t->d[r], sm); r--; }    \
                 }                                                                  \
                 return r + 1 - t->size;                                            \
             }                                                                      \

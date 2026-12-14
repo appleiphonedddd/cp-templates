@@ -5,6 +5,7 @@
 #include "../lib/math.h"
 #include "../lib/graph.h"
 #include "../lib/tree.h"
+#include "../lib/lca.h"
 #include "../lib/scc.h"
 #include "../lib/maxflow.h"
 #include "../lib/bipartite.h"

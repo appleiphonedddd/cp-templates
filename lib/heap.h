@@ -5,7 +5,7 @@
  *     BEFORE(a, b) is true <=> a must come out before b
  *     min-heap: #define LESS(a, b) ((a) < (b))
  *
- *   Name h = {0};
+ *   Name h = ZERO_INIT;          // zero-initialized ({0} also works in C)
  *   Name_push(&h, x);  Name_top(&h);  Name_pop(&h);  h.n (size)  Name_free(&h);
  *
  * Predefined:

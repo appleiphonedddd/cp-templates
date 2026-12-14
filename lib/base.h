@@ -62,6 +62,23 @@ static inline ll ceil_div(ll a, ll b)  { return -floor_div(-a, b); }
 #define dbg(...) ((void)0)
 #endif
 
+/* ---------- guardrails: checked only with -DLOCAL, free in the submitted program ----------
+ * The library uses CP_ASSERT for index / range checks (segment trees, Fenwick
+ * tree, sparse table, wavelet matrix, persistent segment tree, HLD). */
+#ifdef LOCAL
+#define CP_ASSERT(cond, msg) do { if (!(cond)) { fflush(stdout); fprintf(stderr, "\n[CP_ASSERT] %s:%d: %s  (%s)\n", __FILE__, __LINE__, msg, #cond); abort(); } } while (0)
+#else
+#define CP_ASSERT(cond, msg) ((void)0)
+#endif
+
+/* Zero-initialize a struct from DEFINE_VEC / DEFINE_HEAP (or any struct)
+ * without warnings in both C and C++:   VecInt v = ZERO_INIT;            */
+#ifdef __cplusplus
+#define ZERO_INIT {}
+#else
+#define ZERO_INIT {0}
+#endif
+
 /* ============================================================
  * Arena allocator for multi-test problems
  *   NEW(T, n)        zero-filled array of n T's (like ALLOC), from the arena
@@ -100,6 +117,13 @@ static inline void *arena_calloc(size_t n, size_t sz) { void *p = arena_alloc(n 
  * new and memory stays bounded by about twice the largest single test case. */
 static inline void arena_reset(void) {
     if (!cp_arena_head_) return;
+#ifdef LOCAL   /* fill released memory with garbage so stale NEW() pointers fail loudly */
+    for (CpArenaChunk_ *c = cp_arena_head_; c; c = c->next) {
+        char *base = (char *)(c + 1);
+        base += (16 - ((uintptr_t)base & 15)) & 15;
+        memset(base, 0xCD, c->used);
+    }
+#endif
     if (cp_arena_head_->next) {
         size_t total = 0;
         for (CpArenaChunk_ *c = cp_arena_head_, *nx; c; c = nx) { nx = c->next; total += c->cap; free(c); }
@@ -112,6 +136,15 @@ static inline void arena_reset(void) {
 
 /* ============================================================
  * Fast input (block reads with fread)
+ *
+ * !! At most ONE read_* call per function call / expression !!
+ * C does not define the order in which function arguments are evaluated:
+ *     make_edge(read_int(), read_int(), 0)       // WRONG: u and v may be swapped
+ *     printf("%d", read_int() - read_int())      // WRONG: either order
+ * Read into variables first. Separate declarators are fine (they are
+ * evaluated left to right):
+ *     int u = read_int(), v = read_int();        // OK
+ *     es[i] = make_edge(u, v, read_ll());        // OK: only one read in the call
  * ============================================================ */
 #define CP_IBUF (1 << 16)
 static char cp_ibuf_[CP_IBUF];

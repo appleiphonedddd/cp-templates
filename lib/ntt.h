@@ -19,8 +19,10 @@
  *   - Squaring (a == b) needs only two transforms instead of three.
  *   - Tiny inputs use the naive O(na * nb) product.
  *
- * Extending: exact integer convolution / arbitrary modulus (e.g. 1e9+7) =
- * run convolution_mod with three of the primes above and combine with CRT.
+ * Any modulus and exact results (three NTT primes + Chinese remainder):
+ *   convolution_anymod(a, na, b, nb, c, 1000000007)   // any mod < 2^31, e.g. 1e9+7
+ *   convolution_ll(a, na, b, nb, c)                   // exact, if every c[k] fits in long long
+ *   (about 3x the time of one convolution_mod)
  * ============================================================ */
 #ifndef CP_NTT_H
 #define CP_NTT_H
@@ -148,6 +150,68 @@ static inline void convolution_mod(const ll *a, int na, const ll *b, int nb, ll 
 }
 static inline void convolution(const ll *a, int na, const ll *b, int nb, ll *c) {
     convolution_mod(a, na, b, nb, c, NTT_MOD, 3);
+}
+
+/* ---------- three-prime convolution ---------- */
+#define NTT_P1 754974721LL   /* 45 * 2^24 + 1, g = 11 */
+#define NTT_P2 167772161LL   /*  5 * 2^25 + 1, g = 3  */
+#define NTT_P3 469762049LL   /*  7 * 2^26 + 1, g = 3  */
+static inline ll ntt_inv_mod_(ll a, ll m) {   /* m prime */
+    ll r = 1, e = m - 2; a %= m; if (a < 0) a += m;
+    while (e) { if (e & 1) r = r * a % m; a = a * a % m; e >>= 1; }
+    return r;
+}
+static inline void ntt_three_(const ll *a, int na, const ll *b, int nb, ll *c1, ll *c2, ll *c3) {
+    convolution_mod(a, na, b, nb, c1, NTT_P1, 11);
+    convolution_mod(a, na, b, nb, c2, NTT_P2, 3);
+    convolution_mod(a, na, b, nb, c3, NTT_P3, 3);
+}
+/* c[k] = (sum a[i] * b[k-i]) mod `mod`, for any mod in [1, 2^31); exact while
+ * min(na, nb) * mod^2 < P1 * P2 * P3 (~2^89), i.e. always for lengths <= 2^23 */
+static inline void convolution_anymod(const ll *a, int na, const ll *b, int nb, ll *c, ll mod) {
+    if (na == 0 || nb == 0) return;
+    int need = na + nb - 1;
+    ll *ra = (ll *)malloc(sizeof(ll) * (size_t)na), *rb = (ll *)malloc(sizeof(ll) * (size_t)nb);
+    for (int i = 0; i < na; i++) { ll v = a[i] % mod; ra[i] = v < 0 ? v + mod : v; }
+    for (int i = 0; i < nb; i++) { ll v = b[i] % mod; rb[i] = v < 0 ? v + mod : v; }
+    ll *c1 = (ll *)malloc(sizeof(ll) * (size_t)need), *c2 = (ll *)malloc(sizeof(ll) * (size_t)need), *c3 = (ll *)malloc(sizeof(ll) * (size_t)need);
+    ntt_three_(ra, na, rb, nb, c1, c2, c3);
+    const ll i1_2 = ntt_inv_mod_(NTT_P1, NTT_P2);
+    const ll i12_3 = ntt_inv_mod_(NTT_P1 % NTT_P3 * (NTT_P2 % NTT_P3) % NTT_P3, NTT_P3);
+    const ll p12_mod = NTT_P1 % mod * (NTT_P2 % mod) % mod, p1_mod = NTT_P1 % mod;
+    for (int i = 0; i < need; i++) {   /* Garner: x = r1 + P1*k2 + P1*P2*k3 */
+        ll k2 = (c2[i] - c1[i] % NTT_P2 + NTT_P2) % NTT_P2 * i1_2 % NTT_P2;
+        ll x12 = c1[i] + NTT_P1 * k2;                                  /* < P1 * P2 < 2^57 */
+        ll k3 = ((c3[i] - x12 % NTT_P3) % NTT_P3 + NTT_P3) % NTT_P3 * i12_3 % NTT_P3;
+        c[i] = (c1[i] % mod + p1_mod * (k2 % mod) % mod + p12_mod * (k3 % mod)) % mod;
+    }
+    free(ra); free(rb); free(c1); free(c2); free(c3);
+}
+/* exact integer convolution (inputs may be negative); correct whenever every
+ * true c[k] fits in long long. Same Garner trick as AtCoder Library. */
+static inline void convolution_ll(const ll *a, int na, const ll *b, int nb, ll *c) {
+    if (na == 0 || nb == 0) return;
+    int need = na + nb - 1;
+    ll *c1 = (ll *)malloc(sizeof(ll) * (size_t)need), *c2 = (ll *)malloc(sizeof(ll) * (size_t)need), *c3 = (ll *)malloc(sizeof(ll) * (size_t)need);
+    ntt_three_(a, na, b, nb, c1, c2, c3);
+    const ull M1 = (ull)NTT_P1, M2 = (ull)NTT_P2, M3 = (ull)NTT_P3;
+    const ull M2M3 = M2 * M3, M1M3 = M1 * M3, M1M2 = M1 * M2, M1M2M3 = M1 * M2 * M3;   /* last one wraps mod 2^64 */
+    const ull i1 = (ull)ntt_inv_mod_((ll)(M2M3 % M1), (ll)M1);
+    const ull i2 = (ull)ntt_inv_mod_((ll)(M1M3 % M2), (ll)M2);
+    const ull i3 = (ull)ntt_inv_mod_((ll)(M1M2 % M3), (ll)M3);
+    const ull offset[5] = {0, 0, M1M2M3, 2 * M1M2M3, 3 * M1M2M3};
+    for (int i = 0; i < need; i++) {
+        ull x = 0;
+        x += ((ull)c1[i] * i1) % M1 * M2M3;
+        x += ((ull)c2[i] * i2) % M2 * M1M3;
+        x += ((ull)c3[i] * i3) % M3 * M1M2;
+        ll sx = (ll)x % (ll)M1; if (sx < 0) sx += (ll)M1;   /* x read as signed, mod M1 */
+        ll diff = c1[i] - sx;
+        if (diff < 0) diff += (ll)M1;
+        x -= offset[diff % 5];
+        c[i] = (ll)x;
+    }
+    free(c1); free(c2); free(c3);
 }
 
 #endif /* CP_NTT_H */

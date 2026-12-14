@@ -2,7 +2,15 @@
  * math.h — number theory / combinatorics
  *   gcd, lcm, fast power, modular inverse, extended Euclid
  *   factorial tables + nCr, linear sieve (smallest prime factor),
- *   factorization, deterministic 64-bit Miller-Rabin, integer sqrt
+ *   factorization, deterministic 64-bit Miller-Rabin, integer sqrt,
+ *   primes-only sieve (low memory), prime counting pi(n), floor_sum
+ *
+ * Sieve memory (pick by what you need):
+ *   sieve_init(n)        smallest prime factor of every x <= n: 4n bytes + the prime list
+ *                        n = 1e7 -> ~40 MB,  n = 1e8 -> ~405 MB (too much for Codeforces' 256 MB)
+ *   sieve_primes(n, &k)  only the list of primes: n/16 bytes + 4 bytes per prime
+ *                        n = 1e8 -> ~29 MB in total
+ *   count_primes(n)      pi(n) without listing primes, O(n^(3/4)): n = 1e11 in ~0.25 s, 6 MB
  *
  * Note: mod_pow / nCr need a modulus < 2^31 (998244353 and 1e9+7 are fine).
  *       For larger moduli (around 1e18) use mul_mod64 / pow_mod64.
@@ -113,7 +121,9 @@ static int prime_cnt = 0;
 static inline void sieve_init(int n) {
     free(spf); free(primes);
     spf = (int *)calloc((size_t)n + 1, sizeof(int));
-    primes = (int *)malloc(sizeof(int) * (size_t)(n / 2 + 10));
+    /* pi(n) < 1.26 n / ln n for n > 1: reserve that much instead of n / 2 */
+    size_t cap = n < 100 ? 30 : (size_t)(1.26 * n / log((double)n)) + 16;
+    primes = (int *)malloc(sizeof(int) * cap);
     prime_cnt = 0;
     for (int i = 2; i <= n; i++) {
         if (spf[i] == 0) { spf[i] = i; primes[prime_cnt++] = i; }
@@ -167,6 +177,71 @@ static inline bool is_prime_ll(ll n) {
         if (comp) return false;
     }
     return true;
+}
+
+/* ---------- primes only, odd-only bit sieve: n/16 bytes ---------- */
+/* returns a malloc'd array of all primes <= n and stores their count in *cnt */
+static inline int *sieve_primes(int n, int *cnt) {
+    *cnt = 0;
+    if (n < 2) return (int *)malloc(sizeof(int));
+    size_t half = (size_t)n / 2 + 1;                       /* bit i <-> odd number 2i+1 */
+    unsigned char *comp = (unsigned char *)calloc(half / 8 + 1, 1);
+    for (ll i = 3; i * i <= n; i += 2)
+        if (!(comp[(i / 2) >> 3] >> ((i / 2) & 7) & 1))
+            for (ll j = i * i; j <= n; j += 2 * i) comp[(j / 2) >> 3] |= (unsigned char)(1 << ((j / 2) & 7));
+    size_t cap = n < 100 ? 30 : (size_t)(1.26 * n / log((double)n)) + 16;
+    int *ps = (int *)malloc(sizeof(int) * cap);
+    ps[(*cnt)++] = 2;
+    for (ll i = 3; i <= n; i += 2) if (!(comp[(i / 2) >> 3] >> ((i / 2) & 7) & 1)) ps[(*cnt)++] = (int)i;
+    free(comp);
+    return ps;
+}
+
+/* ---------- pi(n): number of primes <= n (Lucy_Hedgehog), O(n^(3/4)) time, O(sqrt n) memory ---------- */
+static inline ll count_primes(ll n) {
+    if (n < 2) return 0;
+    ll r = 1;
+    while ((r + 1) * (r + 1) <= n) r++;                    /* r = floor(sqrt n) */
+    ll *lo = (ll *)malloc(sizeof(ll) * (size_t)(r + 2));   /* lo[i] = count for value i */
+    ll *hi = (ll *)malloc(sizeof(ll) * (size_t)(r + 2));   /* hi[i] = count for value n / i */
+    for (ll i = 1; i <= r; i++) { lo[i] = i - 1; hi[i] = n / i - 1; }
+    for (ll p = 2; p <= r; p++) {
+        if (lo[p] == lo[p - 1]) continue;                  /* p is not prime */
+        ll pc = lo[p - 1], p2 = p * p;
+        ll lim = min_ll(r, n / p2);
+        for (ll i = 1; i <= lim; i++) {
+            ll d = i * p;
+            hi[i] -= (d <= r ? hi[d] : lo[n / d]) - pc;
+        }
+        for (ll v = r; v >= p2; v--) lo[v] -= lo[v / p] - pc;
+    }
+    ll res = hi[1];
+    free(lo); free(hi);
+    return res;
+}
+
+/* ---------- floor_sum(n, m, a, b) = sum_{i=0}^{n-1} floor((a*i + b) / m) ----------
+ * 0 <= n < 2^32, 1 <= m < 2^32, any a, b (as in AtCoder Library). O(log m).
+ * Counts lattice points under a line: the standard tool for "sum of floor"
+ * and "how many i with (a*i + b) mod m < c" problems. */
+static inline ull floor_sum_unsigned_(ull n, ull m, ull a, ull b) {
+    ull ans = 0;
+    for (;;) {
+        if (a >= m) { ans += n * (n - 1) / 2 * (a / m); a %= m; }
+        if (b >= m) { ans += n * (b / m); b %= m; }
+        ull y_max = a * n + b;
+        if (y_max < m) break;
+        n = y_max / m;
+        b = y_max % m;
+        ull t = m; m = a; a = t;
+    }
+    return ans;
+}
+static inline ll floor_sum(ll n, ll m, ll a, ll b) {
+    ull ans = 0;
+    if (a < 0) { ull a2 = (ull)mod_norm(a, m); ans -= (ull)n * (ull)(n - 1) / 2 * ((a2 - (ull)a) / (ull)m); a = (ll)a2; }
+    if (b < 0) { ull b2 = (ull)mod_norm(b, m); ans -= (ull)n * ((b2 - (ull)b) / (ull)m); b = (ll)b2; }
+    return (ll)(ans + floor_sum_unsigned_((ull)n, (ull)m, (ull)a, (ull)b));
 }
 
 /* floor(sqrt(n)) for n >= 0, with no floating-point error */

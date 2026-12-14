@@ -2,7 +2,7 @@
  * vec.h — dynamic array (C's vector), generated for any type by a macro
  *
  *   DEFINE_VEC(VecPair, Pair)   // your own element type
- *   VecPair v = {0};            // MUST be zero-initialized
+ *   VecPair v = ZERO_INIT;      // MUST be zero-initialized ({0} also works in C)
  *   VecPair_push(&v, p);  v.a[i];  v.n;  VecPair_pop(&v);  VecPair_free(&v);
  *
  * Predefined: VecInt, VecLL

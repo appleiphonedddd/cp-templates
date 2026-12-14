@@ -3,7 +3,7 @@
  * Output: LCA(u, v) for each query */
 #include "../lib/base.h"
 #include "../lib/graph.h"
-#include "../lib/tree.h"
+#include "../lib/lca.h"
 
 int main(void) {
     int n = read_int(), q = read_int();

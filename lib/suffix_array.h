@@ -27,7 +27,7 @@ static inline void sa_doubling_(const int *s, int n, int m, int *sa) {
     if (n == 0) return;
     if (n == 1) { sa[0] = 0; return; }
     int cm = (m > n ? m : n) + 1;
-    int *x = (int *)malloc(sizeof(int) * (size_t)n), *y = (int *)malloc(sizeof(int) * (size_t)n);
+    int *x = (int *)calloc((size_t)n, sizeof(int)), *y = (int *)calloc((size_t)n, sizeof(int));
     int *c = (int *)calloc((size_t)cm, sizeof(int));
     for (int i = 0; i < n; i++) c[x[i] = s[i]]++;
     for (int i = 1; i < m; i++) c[i] += c[i - 1];
@@ -88,16 +88,16 @@ static void sa_is_(const int *s, int n, int upper, int *sa) {
     for (int i = 0; i <= n; i++) lms_map[i] = -1;
     int m = 0;
     for (int i = 1; i < n; i++) if (!ls[i - 1] && ls[i]) lms_map[i] = m++;
-    int *lms = (int *)malloc(sizeof(int) * (size_t)(m + 1));
+    int *lms = (int *)calloc((size_t)m + 1, sizeof(int));
     for (int i = 1, k = 0; i < n; i++) if (!ls[i - 1] && ls[i]) lms[k++] = i;
-    int *buf = (int *)malloc(sizeof(int) * (size_t)(upper + 2));
+    int *buf = (int *)calloc((size_t)upper + 2, sizeof(int));
 
     sa_induce_(s, n, upper, ls, sum_s, sum_l, lms, m, sa, buf);
 
     if (m) {
-        int *sorted = (int *)malloc(sizeof(int) * (size_t)m);
+        int *sorted = (int *)calloc((size_t)m, sizeof(int));
         for (int i = 0, k = 0; i < n; i++) if (lms_map[sa[i]] != -1) sorted[k++] = sa[i];
-        int *rec_s = (int *)malloc(sizeof(int) * (size_t)m);
+        int *rec_s = (int *)calloc((size_t)m, sizeof(int));
         int rec_upper = 0;
         rec_s[lms_map[sorted[0]]] = 0;
         for (int i = 1; i < m; i++) {
@@ -113,7 +113,7 @@ static void sa_is_(const int *s, int n, int upper, int *sa) {
             if (!same) rec_upper++;
             rec_s[lms_map[sorted[i]]] = rec_upper;
         }
-        int *rec_sa = (int *)malloc(sizeof(int) * (size_t)m);
+        int *rec_sa = (int *)calloc((size_t)m, sizeof(int));
         sa_is_(rec_s, m, rec_upper, rec_sa);
         for (int i = 0; i < m; i++) sorted[i] = lms[rec_sa[i]];
         sa_induce_(s, n, upper, ls, sum_s, sum_l, sorted, m, sa, buf);
@@ -131,7 +131,7 @@ static inline void suffix_array(const char *s, int n, int *sa) {
 }
 /* Kasai: lcp[i] for 0 <= i < n-1; works for char strings */
 static inline void lcp_array(const char *s, int n, const int *sa, int *lcp) {
-    int *rk = (int *)malloc(sizeof(int) * (size_t)(n + 1));
+    int *rk = (int *)calloc((size_t)n + 1, sizeof(int));
     for (int i = 0; i < n; i++) rk[sa[i]] = i;
     for (int i = 0, h = 0; i < n; i++) {
         if (h > 0) h--;

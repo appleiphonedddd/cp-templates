@@ -67,17 +67,20 @@
         for (int i = t->size - 1; i >= 1; i--) Name##_update_(t, i);               \
     }                                                                              \
     static inline void Name##_set(Name *t, int p, S x) {                           \
+        CP_ASSERT(0 <= p && p < t->n, #Name "_set: index out of range");           \
         p += t->size;                                                              \
         for (int i = t->log; i >= 1; i--) Name##_push_(t, p >> i);                 \
         t->d[p] = x;                                                               \
         for (int i = 1; i <= t->log; i++) Name##_update_(t, p >> i);               \
     }                                                                              \
     static inline S Name##_get(Name *t, int p) {                                   \
+        CP_ASSERT(0 <= p && p < t->n, #Name "_get: index out of range");           \
         p += t->size;                                                              \
         for (int i = t->log; i >= 1; i--) Name##_push_(t, p >> i);                 \
         return t->d[p];                                                            \
     }                                                                              \
     static inline S Name##_prod(Name *t, int l, int r) {                           \
+        CP_ASSERT(0 <= l && l <= r && r <= t->n, #Name "_prod: bad range [l, r)"); \
         if (l == r) return e();                                                    \
         l += t->size; r += t->size;                                                \
         for (int i = t->log; i >= 1; i--) {                                        \
@@ -94,12 +97,14 @@
     }                                                                              \
     static inline S Name##_all(const Name *t) { return t->d[1]; }                  \
     static inline void Name##_apply_point(Name *t, int p, F f) {                   \
+        CP_ASSERT(0 <= p && p < t->n, #Name "_apply_point: index out of range");   \
         p += t->size;                                                              \
         for (int i = t->log; i >= 1; i--) Name##_push_(t, p >> i);                 \
         t->d[p] = mapping(f, t->d[p]);                                             \
         for (int i = 1; i <= t->log; i++) Name##_update_(t, p >> i);               \
     }                                                                              \
     static inline void Name##_apply(Name *t, int l, int r, F f) {                  \
+        CP_ASSERT(0 <= l && l <= r && r <= t->n, #Name "_apply: bad range [l, r)"); \
         if (l == r) return;                                                        \
         l += t->size; r += t->size;                                                \
         for (int i = t->log; i >= 1; i--) {                                        \

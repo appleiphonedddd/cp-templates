@@ -31,9 +31,11 @@ static inline void bit_build(BIT *b, const ll *a, int n) {
     }
 }
 static inline void bit_add(BIT *b, int i, ll x) {
+    CP_ASSERT(0 <= i && i < b->n, "bit_add: index out of range");
     for (i++; i <= b->n; i += i & -i) b->t[i] += x;
 }
 static inline ll bit_sum(const BIT *b, int r) {
+    CP_ASSERT(0 <= r && r <= b->n, "bit_sum: r out of range");
     ll s = 0;
     for (; r > 0; r -= r & -r) s += b->t[r];
     return s;

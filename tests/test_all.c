@@ -225,8 +225,8 @@ static void test_seg(void) {
 
 static void test_heap_vec_hash(void) {
     for (int it = 0; it < 200; it++) {
-        MinHeapLL h = {0}; MaxHeapLL H = {0};
-        VecLL ref = {0};
+        MinHeapLL h = ZERO_INIT; MaxHeapLL H = ZERO_INIT;
+        VecLL ref = ZERO_INIT;
         for (int q = 0; q < 300; q++) {
             if (ref.n == 0 || rng_range(0, 2)) {
                 ll x = rng_range(-50, 50); MinHeapLL_push(&h, x); MaxHeapLL_push(&H, x); VecLL_push(&ref, x);
@@ -242,7 +242,7 @@ static void test_heap_vec_hash(void) {
         }
         MinHeapLL_free(&h); MaxHeapLL_free(&H); VecLL_free(&ref);
     }
-    VecP vp = {0};
+    VecP vp = ZERO_INIT;
     for (int i = 0; i < 1000; i++) { P p; p.x = i; p.y = -i; VecP_push(&vp, p); }
     VecP_reverse(&vp);
     CHECK(vp.n == 1000 && vp.a[0].x == 999 && VecP_back(&vp).y == 0, "vec");

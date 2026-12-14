@@ -7,7 +7,10 @@
  *   seg_intersect(a, b, c, d)   // segments ab and cd share at least one point
  *   polygon_area2(p, n)     // TWICE the signed area (positive if counter-clockwise)
  *   point_in_polygon(q, p, n)   // 1 inside, 0 on the boundary, -1 outside
- *   convex_hull(p, n, out)  // strict hull (no collinear points), CCW; returns its size
+ *   convex_hull(p, n, out)      // strict hull: corners only, CCW; returns its size
+ *   convex_hull_all(p, n, out)  // every input point ON the hull boundary (collinear ones too), CCW
+ *     Problems that ask for "all points on the boundary" (e.g. CSES Convex Hull) need
+ *     convex_hull_all; most others want the strict version.
  *   qsort(p, n, sizeof(Pt), cmp_arg)   // sort by angle around the origin, [-pi, pi)
  *
  * Overflow: cross products need |coordinates| <= ~1e9 to fit in ll.
@@ -76,6 +79,40 @@ static inline int convex_hull(Pt *p, int n, Pt *out) {
         out[k++] = p[i];
     }
     return k - 1;   /* last point equals the first */
+}
+
+/* Graham scan that keeps collinear boundary points. Duplicates are removed.
+ * Starts at the lowest (then leftmost) point, goes counter-clockwise.
+ * If all points are collinear, returns them in order along the line. */
+static Pt cp_hull_p0_;
+static inline int cmp_hull_angle_(const void *a, const void *b) {
+    Pt p = *(const Pt *)a, q = *(const Pt *)b;
+    ll c = cross3(cp_hull_p0_, p, q);
+    if (c != 0) return c > 0 ? -1 : 1;                    /* p first if q is counter-clockwise of p */
+    ll dp = dist2(cp_hull_p0_, p), dq = dist2(cp_hull_p0_, q);
+    return (dp > dq) - (dp < dq);                         /* same direction: nearer first */
+}
+static inline int convex_hull_all(Pt *p, int n, Pt *out) {
+    qsort(p, (size_t)n, sizeof(Pt), cmp_pt_xy);
+    int m = 0;
+    for (int i = 0; i < n; i++) if (m == 0 || !pt_eq(p[i], p[m - 1])) p[m++] = p[i];
+    n = m;
+    if (n <= 2) { for (int i = 0; i < n; i++) out[i] = p[i]; return n; }
+    int lo = 0;
+    for (int i = 1; i < n; i++) if (p[i].y < p[lo].y || (p[i].y == p[lo].y && p[i].x < p[lo].x)) lo = i;
+    Pt t = p[0]; p[0] = p[lo]; p[lo] = t;
+    cp_hull_p0_ = p[0];
+    qsort(p + 1, (size_t)(n - 1), sizeof(Pt), cmp_hull_angle_);
+    int i = n - 1;                                        /* last ray from p0: farthest first */
+    while (i > 0 && cross3(p[0], p[i], p[n - 1]) == 0) i--;
+    if (i == 0) { for (int j = 0; j < n; j++) out[j] = p[j]; return n; }   /* all collinear */
+    for (int a = i + 1, b = n - 1; a < b; a++, b--) { Pt x = p[a]; p[a] = p[b]; p[b] = x; }
+    int k = 0;
+    for (int j = 0; j < n; j++) {
+        while (k >= 2 && cross3(out[k - 2], out[k - 1], p[j]) < 0) k--;   /* pop right turns only */
+        out[k++] = p[j];
+    }
+    return k;
 }
 
 /* angle sort around the origin, counter-clockwise starting from the negative x-axis,

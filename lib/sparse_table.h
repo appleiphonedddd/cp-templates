@@ -35,6 +35,7 @@
                 s->t[k * n + i] = op(s->t[(k - 1) * n + i], s->t[(k - 1) * n + i + (1 << (k - 1))]); \
     }                                                                              \
     static inline T Name##_query(const Name *s, int l, int r) {                    \
+        CP_ASSERT(0 <= l && l < r && r <= s->n, #Name "_query: need 0 <= l < r <= n"); \
         int k = s->lg[r - l];                                                      \
         return op(s->t[k * s->n + l], s->t[k * s->n + r - (1 << k)]);              \
     }                                                                              \

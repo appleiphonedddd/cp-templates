@@ -12,6 +12,8 @@
 #include "../lib/mo.h"
 #include "../lib/graph.h"
 #include "../lib/tree.h"
+#include "../lib/lca.h"
+#include "../lib/hld.h"
 #include "../lib/matrix.h"
 #include "../lib/ntt.h"
 #include "../lib/trie.h"
