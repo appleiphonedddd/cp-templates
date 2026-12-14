@@ -1,0 +1,383 @@
+/* Stress tests for the core modules, each against a brute-force solution. Run after changing a module:
+ *   gcc -std=c11 -O2 -Wall -Wextra -fsanitize=address,undefined tests/test_all.c -o t -lm && ./t
+ */
+#include "../lib/base.h"
+#include "../lib/vec.h"
+#include "../lib/sort.h"
+#include "../lib/math.h"
+#include "../lib/dsu.h"
+#include "../lib/fenwick.h"
+#include "../lib/segtree.h"
+#include "../lib/lazyseg.h"
+#include "../lib/heap.h"
+#include "../lib/hashmap.h"
+#include "../lib/graph.h"
+#include "../lib/str.h"
+
+static int fails = 0;
+#define CHECK(cond, ...) do { if (!(cond)) { fails++; fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); fprintf(stderr, "\n"); if (fails > 20) exit(1); } } while (0)
+
+/* ---- monoids for the segment trees ---- */
+static inline ll op_min(ll a, ll b) { return a < b ? a : b; }
+static inline ll e_min(void) { return INF_LL; }
+static inline ll op_sum(ll a, ll b) { return a + b; }
+static inline ll e_sum(void) { return 0; }
+DEFINE_SEGTREE(MinSeg, ll, op_min, e_min)
+DEFINE_SEGTREE(SumSeg, ll, op_sum, e_sum)
+static ll g_lim;
+static bool pred_le(ll s) { return s <= g_lim; }
+
+/* ---- lazyseg ---- */
+static inline ll map_add(ll f, ll x) { return x == INF_LL ? x : x + f; }
+static inline ll comp_add(ll f, ll g) { return f + g; }
+static inline ll id_add(void) { return 0; }
+DEFINE_LAZYSEG(AddMin, ll, ll, op_min, e_min, map_add, comp_add, id_add)
+
+typedef struct { ll sum, len; } S2;
+typedef struct { bool has; ll v; } F2;
+static inline S2 op2(S2 a, S2 b) { S2 r; r.sum = a.sum + b.sum; r.len = a.len + b.len; return r; }
+static inline S2 e2(void) { S2 r; r.sum = 0; r.len = 0; return r; }
+static inline S2 map2(F2 f, S2 x) { if (!f.has) return x; S2 r; r.sum = f.v * x.len; r.len = x.len; return r; }
+static inline F2 comp2(F2 f, F2 g) { return f.has ? f : g; }
+static inline F2 id2(void) { F2 r; r.has = false; r.v = 0; return r; }
+DEFINE_LAZYSEG(AssignSum, S2, F2, op2, e2, map2, comp2, id2)
+
+typedef struct { int x, y; } P;
+DEFINE_VEC(VecP, P)
+
+static ll bs_target;
+static bool bs_ok(ll x) { return x * x <= bs_target; }
+static bool bs_ok2(ll x) { return x * x >= bs_target; }
+
+static void test_sort(void) {
+    for (int it = 0; it < 300; it++) {
+        int n = (int)rng_range(0, it < 150 ? 50 : 3000);
+        ll *a = ALLOC(ll, n), *b = ALLOC(ll, n);
+        for (int i = 0; i < n; i++) {
+            ll r = rng_range(0, 9);
+            a[i] = r == 0 ? LLONG_MIN : r == 1 ? LLONG_MAX : (it % 3 == 0 ? rng_range(-5, 5) : (ll)rng64());
+            b[i] = a[i];
+        }
+        sort_ll(a, n);
+        qsort(b, (size_t)n, sizeof(ll), cmp_ll);
+        CHECK(n == 0 || memcmp(a, b, sizeof(ll) * (size_t)n) == 0, "sort_ll n=%d", n);
+        for (int q = 0; q < 20 && n; q++) {
+            ll x = a[rng_range(0, n - 1)]; ll dlt = rng_range(-1, 1); if (!((x == LLONG_MAX && dlt > 0) || (x == LLONG_MIN && dlt < 0))) x += dlt;
+            int lb = 0; while (lb < n && a[lb] < x) lb++;
+            int ub = 0; while (ub < n && a[ub] <= x) ub++;
+            CHECK(lower_bound_ll(a, n, x) == lb && upper_bound_ll(a, n, x) == ub, "bounds");
+        }
+        int m = unique_ll(b, n), m2 = 0;
+        for (int i = 0; i < n; i++) if (i == 0 || a[i] != a[i - 1]) m2++;
+        CHECK(m == m2, "unique");
+        free(a); free(b);
+    }
+    ll c[6] = {50, -3, 50, 7, 1000000000000LL, -3}, vals[6];
+    int k = compress_ll(c, 6, vals);
+    CHECK(k == 4 && c[0] == 2 && c[1] == 0 && c[3] == 1 && c[4] == 3 && vals[3] == 1000000000000LL, "compress");
+    int ia[5] = {5, -1, 3, 3, 0};
+    sort_int(ia, 5);
+    CHECK(ia[0] == -1 && ia[4] == 5, "sort_int");
+    for (int it = 0; it < 1000; it++) {
+        bs_target = rng_range(0, 1000000000000LL);
+        ll r = bsearch_last_true(0, 2000000, bs_ok);
+        CHECK(r == isqrt_ll(bs_target), "bsearch_last_true");
+        ll f = bsearch_first_true(0, 2000000, bs_ok2);
+        CHECK(f == (r * r == bs_target ? r : r + 1), "bsearch_first_true");
+    }
+}
+
+static void test_math(void) {
+    for (int it = 0; it < 2000; it++) {
+        ll a = rng_range(-1000000, 1000000), b = rng_range(-1000000, 1000000), x, y;
+        ll g = gcd_ll(a, b);
+        ll gg = 0; for (ll d = 1; d <= 2000; d++) if (a % d == 0 && b % d == 0) gg = d;
+        if (llabs(a) <= 2000 || llabs(b) <= 2000) CHECK(g == gg || (a == 0 && b == 0), "gcd %lld %lld", a, b);
+        if (a > 0 && b > 0) { ll d = ext_gcd(a, b, &x, &y); CHECK(d == g && a * x + b * y == d, "extgcd"); }
+        ll m = rng_range(2, 1000000);
+        ll inv = mod_inv_m(a, m);
+        if (gcd_ll(a, m) == 1) CHECK(inv >= 0 && mod_norm(a, m) * inv % m == 1 % m, "inv"); else CHECK(inv == -1, "inv none");
+    }
+    CHECK(mod_pow(2, MOD - 1) == 1, "fermat");
+    CHECK(mod_inv(3) * 3 % MOD == 1, "inv mod");
+    comb_init(1000);
+    static ll pas[61][61];
+    for (int i = 0; i <= 60; i++) for (int j = 0; j <= i; j++) pas[i][j] = (j == 0 || j == i) ? 1 : (pas[i - 1][j - 1] + pas[i - 1][j]) % MOD;
+    for (int i = 0; i <= 60; i++) for (int j = -1; j <= i + 1; j++) CHECK(nCr(i, j) == ((j < 0 || j > i) ? 0 : pas[i][j]), "nCr %d %d", i, j);
+    CHECK(nHr(3, 2) == 6 && nPr(5, 2) == 20, "nHr/nPr");
+    sieve_init(100000);
+    for (int x = 0; x <= 100000; x++) {
+        bool p = x >= 2; for (int d = 2; (ll)d * d <= x; d++) if (x % d == 0) { p = false; break; }
+        CHECK(is_prime_small(x) == p, "sieve %d", x);
+        CHECK(is_prime_ll(x) == p, "MR small %d", x);
+    }
+    CHECK(prime_cnt == 9592, "pi(1e5)");
+    int pp[20], ee[20]; int k = factorize_small(360, pp, ee);
+    CHECK(k == 3 && pp[0] == 2 && ee[0] == 3 && pp[1] == 3 && ee[1] == 2 && pp[2] == 5, "factorize_small");
+    ll lp[20]; k = factorize_ll(600851475143LL, lp, ee);
+    CHECK(k == 4 && lp[3] == 6857, "factorize_ll");
+    CHECK(is_prime_ll(1000000007LL) && is_prime_ll(998244353LL) && is_prime_ll(2305843009213693951LL), "MR primes");
+    CHECK(!is_prime_ll(3215031751LL) && !is_prime_ll(1000000007LL * 998244353LL) && !is_prime_ll(4759123141LL * 1LL), "MR composites");
+    CHECK(is_prime_ll(9223372036854775783LL), "MR max prime");
+    for (int it = 0; it < 5000; it++) {
+        ull a = rng64(), b = rng64(), m = rng64() | 1;
+#ifdef __SIZEOF_INT128__
+        CHECK(mul_mod64(a, b, m) == (ull)((unsigned __int128)a * b % m), "mul_mod64");
+#endif
+        ll n = (ll)(rng64() >> 1); if (it % 2) n = rng_range(0, 1000000);
+        ll r = isqrt_ll(n);
+        CHECK(r >= 0 && r <= n / (r ? r : 1) && (r + 1) > n / (r + 1), "isqrt %lld", n);
+    }
+    CHECK(floor_div(-7, 2) == -4 && ceil_div(-7, 2) == -3 && floor_div(7, -2) == -4 && ceil_div(7, 2) == 4, "div");
+}
+
+static void test_dsu_bit(void) {
+    for (int it = 0; it < 200; it++) {
+        int n = (int)rng_range(1, 60);
+        DSU d; dsu_init(&d, n);
+        int lab[64]; for (int i = 0; i < n; i++) lab[i] = i;
+        for (int q = 0; q < 100; q++) {
+            int a = (int)rng_range(0, n - 1), b = (int)rng_range(0, n - 1);
+            if (rng64() & 1) {
+                bool diff = lab[a] != lab[b];
+                CHECK(dsu_unite(&d, a, b) == diff, "unite");
+                int la = lab[a], lb = lab[b]; for (int i = 0; i < n; i++) if (lab[i] == lb) lab[i] = la;
+            } else {
+                CHECK(dsu_same(&d, a, b) == (lab[a] == lab[b]), "same");
+                int sz = 0; for (int i = 0; i < n; i++) sz += lab[i] == lab[a];
+                CHECK(dsu_size(&d, a) == sz, "size");
+            }
+        }
+        int comps = 0; for (int i = 0; i < n; i++) { bool first = true; for (int j = 0; j < i; j++) if (lab[j] == lab[i]) first = false; comps += first; }
+        CHECK(d.comps == comps, "comps");
+        dsu_free(&d);
+
+        ll arr[64]; for (int i = 0; i < n; i++) arr[i] = rng_range(0, 10);
+        BIT b; bit_build(&b, arr, n);
+        for (int q = 0; q < 100; q++) {
+            int i = (int)rng_range(0, n - 1); ll x = rng_range(0, 10);
+            arr[i] += x; bit_add(&b, i, x);
+            int l = (int)rng_range(0, n), r = (int)rng_range(0, n); if (l > r) { int t = l; l = r; r = t; }
+            ll s = 0; for (int j = l; j < r; j++) s += arr[j];
+            CHECK(bit_range(&b, l, r) == s, "bit range");
+            ll w = rng_range(1, 300); ll acc = 0; int k = 0;
+            while (k < n && acc + arr[k] < w) { acc += arr[k]; k++; }
+            CHECK(bit_lower_bound(&b, w) == k, "bit lower_bound w=%lld got %d want %d", w, bit_lower_bound(&b, w), k);
+        }
+        bit_free(&b);
+    }
+}
+
+static void test_seg(void) {
+    for (int it = 0; it < 300; it++) {
+        int n = (int)rng_range(0, 70);
+        ll a[80]; for (int i = 0; i < n; i++) a[i] = rng_range(-20, 20);
+        MinSeg mn; MinSeg_init(&mn, n, a);
+        ll pos[80]; for (int i = 0; i < n; i++) pos[i] = rng_range(0, 10);
+        SumSeg sm; SumSeg_init(&sm, n, pos);
+        for (int q = 0; q < 200; q++) {
+            int t = (int)rng_range(0, 3);
+            if (t == 0 && n) {
+                int p = (int)rng_range(0, n - 1); a[p] = rng_range(-20, 20); MinSeg_set(&mn, p, a[p]);
+                pos[p] = rng_range(0, 10); SumSeg_set(&sm, p, pos[p]);
+                CHECK(MinSeg_get(&mn, p) == a[p], "get");
+            } else if (t == 1) {
+                int l = (int)rng_range(0, n), r = (int)rng_range(0, n); if (l > r) { int tt = l; l = r; r = tt; }
+                ll m = INF_LL, s = 0; for (int i = l; i < r; i++) { if (a[i] < m) m = a[i]; s += pos[i]; }
+                CHECK(MinSeg_prod(&mn, l, r) == m, "min prod");
+                CHECK(SumSeg_prod(&sm, l, r) == s, "sum prod");
+            } else {
+                g_lim = rng_range(0, 120);
+                int l = (int)rng_range(0, n);
+                ll s = 0; int r = l; while (r < n && s + pos[r] <= g_lim) { s += pos[r]; r++; }
+                CHECK(SumSeg_max_right(&sm, l, pred_le) == r, "max_right");
+                int rr = (int)rng_range(0, n);
+                s = 0; int ll_ = rr; while (ll_ > 0 && s + pos[ll_ - 1] <= g_lim) { s += pos[ll_ - 1]; ll_--; }
+                CHECK(SumSeg_min_left(&sm, rr, pred_le) == ll_, "min_left");
+            }
+        }
+        MinSeg_free(&mn); SumSeg_free(&sm);
+    }
+    for (int it = 0; it < 300; it++) {
+        int n = (int)rng_range(1, 70);
+        ll a[80]; for (int i = 0; i < n; i++) a[i] = rng_range(-100, 100);
+        AddMin t; AddMin_init(&t, n, a);
+        S2 init[80]; ll b[80];
+        for (int i = 0; i < n; i++) { b[i] = rng_range(-5, 5); init[i].sum = b[i]; init[i].len = 1; }
+        AssignSum u; AssignSum_init(&u, n, init);
+        for (int q = 0; q < 300; q++) {
+            int l = (int)rng_range(0, n), r = (int)rng_range(0, n); if (l > r) { int tt = l; l = r; r = tt; }
+            int typ = (int)rng_range(0, 4);
+            if (typ == 0) { ll f = rng_range(-10, 10); AddMin_apply(&t, l, r, f); for (int i = l; i < r; i++) a[i] += f; }
+            else if (typ == 1) { ll m = INF_LL; for (int i = l; i < r; i++) if (a[i] < m) m = a[i]; CHECK(AddMin_prod(&t, l, r) == m, "lazy min"); }
+            else if (typ == 2) { F2 f; f.has = true; f.v = rng_range(-9, 9); AssignSum_apply(&u, l, r, f); for (int i = l; i < r; i++) b[i] = f.v; }
+            else if (typ == 3) { ll s = 0; for (int i = l; i < r; i++) s += b[i]; CHECK(AssignSum_prod(&u, l, r).sum == s, "assign sum"); }
+            else {
+                int p = (int)rng_range(0, n - 1);
+                CHECK(AddMin_get(&t, p) == a[p], "lazy get");
+                ll f = rng_range(-3, 3); AddMin_apply_point(&t, p, f); a[p] += f;
+                S2 v; v.sum = 7; v.len = 1; AssignSum_set(&u, p, v); b[p] = 7;
+            }
+        }
+        AddMin_free(&t); AssignSum_free(&u);
+    }
+}
+
+static void test_heap_vec_hash(void) {
+    for (int it = 0; it < 200; it++) {
+        MinHeapLL h = {0}; MaxHeapLL H = {0};
+        VecLL ref = {0};
+        for (int q = 0; q < 300; q++) {
+            if (ref.n == 0 || rng_range(0, 2)) {
+                ll x = rng_range(-50, 50); MinHeapLL_push(&h, x); MaxHeapLL_push(&H, x); VecLL_push(&ref, x);
+            } else {
+                int mi = 0, ma = 0; for (int i = 1; i < ref.n; i++) { if (ref.a[i] < ref.a[mi]) mi = i; if (ref.a[i] > ref.a[ma]) ma = i; }
+                CHECK(MinHeapLL_top(&h) == ref.a[mi] && MaxHeapLL_top(&H) == ref.a[ma], "heap top");
+                ll x = MinHeapLL_pop(&h); CHECK(x == ref.a[mi], "heap pop");
+                ref.a[mi] = ref.a[ref.n - 1]; ref.n--;
+                /* keep both heaps in sync: rebuild the max heap */
+                MaxHeapLL_clear(&H); for (int i = 0; i < ref.n; i++) MaxHeapLL_push(&H, ref.a[i]);
+            }
+            CHECK(h.n == ref.n, "heap size");
+        }
+        MinHeapLL_free(&h); MaxHeapLL_free(&H); VecLL_free(&ref);
+    }
+    VecP vp = {0};
+    for (int i = 0; i < 1000; i++) { P p; p.x = i; p.y = -i; VecP_push(&vp, p); }
+    VecP_reverse(&vp);
+    CHECK(vp.n == 1000 && vp.a[0].x == 999 && VecP_back(&vp).y == 0, "vec");
+    VecP_free(&vp);
+
+    for (int it = 0; it < 50; it++) {
+        HashMap m; hm_init(&m, (int)rng_range(0, 10));
+        ll ref[200]; bool has[200]; memset(has, 0, sizeof has);
+        ll keyof[200]; for (int i = 0; i < 200; i++) keyof[i] = (ll)(rng64() % 1000) * 1000003LL - 500000000LL + i;  /* distinct keys */
+        for (int q = 0; q < 5000; q++) {
+            int i = (int)rng_range(0, 199); ll k = keyof[i];
+            int t = (int)rng_range(0, 3);
+            if (t == 0) { *hm_ref(&m, k) += 5; if (!has[i]) { has[i] = true; ref[i] = 0; } ref[i] += 5; }
+            else if (t == 1) { CHECK(hm_erase(&m, k) == has[i], "erase ret"); has[i] = false; }
+            else { ll *p = hm_find(&m, k); CHECK((p != NULL) == has[i] && (!p || *p == ref[i]), "find"); }
+            int cnt = 0; for (int j = 0; j < 200; j++) cnt += has[j];
+            CHECK(m.size == cnt, "hm size");
+        }
+        hm_free(&m);
+    }
+    /* many structured keys, delete half, query again */
+    HashMap m; hm_init(&m, 0);
+    for (ll i = 0; i < 200000; i++) hm_set(&m, i * 1024, i);
+    for (ll i = 0; i < 200000; i += 2) hm_erase(&m, i * 1024);
+    bool ok = m.size == 100000;
+    for (ll i = 0; i < 200000; i++) { ll v = hm_get(&m, i * 1024, -1); if (v != ((i & 1) ? i : -1)) ok = false; }
+    CHECK(ok, "hm bulk");
+    hm_free(&m);
+}
+
+static void test_graph(void) {
+    for (int it = 0; it < 300; it++) {
+        int n = (int)rng_range(1, 25), mm = (int)rng_range(0, 60);
+        bool directed = rng64() & 1, zero_one = it % 3 == 0;
+        Edge *es = ALLOC(Edge, mm);
+        for (int i = 0; i < mm; i++) es[i] = make_edge((int)rng_range(0, n - 1), (int)rng_range(0, n - 1), zero_one ? rng_range(0, 1) : rng_range(0, 20));
+        Graph g; graph_build(&g, n, es, mm, directed);
+        static ll fw[30][30];
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) fw[i][j] = i == j ? 0 : INF_LL;
+        for (int i = 0; i < mm; i++) {
+            if (es[i].w < fw[es[i].u][es[i].v]) fw[es[i].u][es[i].v] = es[i].w;
+            if (!directed && es[i].w < fw[es[i].v][es[i].u]) fw[es[i].v][es[i].u] = es[i].w;
+        }
+        for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+            if (fw[i][k] < INF_LL && fw[k][j] < INF_LL && fw[i][k] + fw[k][j] < fw[i][j]) fw[i][j] = fw[i][k] + fw[k][j];
+        int src = (int)rng_range(0, n - 1);
+        ll dist[30]; int prev[30], path[30];
+        dijkstra(&g, src, dist, prev);
+        for (int v = 0; v < n; v++) {
+            CHECK(dist[v] == fw[src][v], "dijkstra");
+            if (dist[v] < INF_LL) {
+                int len = restore_path(prev, src, v, path);
+                CHECK(len >= 1 && path[0] == src && path[len - 1] == v, "path");
+            }
+        }
+        if (zero_one) { ll d01[30]; bfs01(&g, src, d01); for (int v = 0; v < n; v++) CHECK(d01[v] == fw[src][v], "bfs01"); }
+        int bd[30]; bfs(&g, src, bd, NULL);
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) fw[i][j] = i == j ? 0 : (INF_LL);
+        for (int i = 0; i < mm; i++) { fw[es[i].u][es[i].v] = es[i].u == es[i].v ? 0 : 1; if (!directed && es[i].u != es[i].v) fw[es[i].v][es[i].u] = 1; }
+        for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+            if (fw[i][k] < INF_LL && fw[k][j] < INF_LL && fw[i][k] + fw[k][j] < fw[i][j]) fw[i][j] = fw[i][k] + fw[k][j];
+        for (int v = 0; v < n; v++) CHECK(bd[v] == (fw[src][v] == INF_LL ? -1 : fw[src][v]), "bfs");
+        if (directed) {
+            int order[30]; int c = topo_sort(&g, order);
+            bool acyclic = true; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) if (i != j && fw[i][j] < INF_LL && fw[j][i] < INF_LL) acyclic = false;
+            for (int i = 0; i < mm; i++) if (es[i].u == es[i].v) acyclic = false;
+            CHECK((c == n) == acyclic, "topo cyc");
+            if (c == n) { int at[30]; for (int i = 0; i < n; i++) at[order[i]] = i; for (int i = 0; i < mm; i++) CHECK(at[es[i].u] < at[es[i].v], "topo order"); }
+        }
+        graph_free(&g); free(es);
+    }
+    /* tree */
+    int n = 1000; Edge *es = ALLOC(Edge, n - 1);
+    for (int i = 1; i < n; i++) es[i - 1] = make_edge(i, (int)rng_range(0, i - 1), 1);
+    Graph g; graph_build(&g, n, es, n - 1, false);
+    int *par = ALLOC(int, n), *dep = ALLOC(int, n), *ord = ALLOC(int, n);
+    tree_bfs(&g, 0, par, dep, ord);
+    bool ok = par[0] == -1;
+    for (int i = 1; i < n; i++) if (par[i] != es[i - 1].v || dep[i] != dep[par[i]] + 1) ok = false;
+    CHECK(ok, "tree_bfs");
+    graph_free(&g); free(es); free(par); free(dep); free(ord);
+}
+
+static void test_str(void) {
+    char s[200], t[200];
+    for (int it = 0; it < 2000; it++) {
+        int n = (int)rng_range(1, 60), m = (int)rng_range(1, 5), alpha = (int)rng_range(1, 3);
+        for (int i = 0; i < n; i++) s[i] = (char)('a' + rng_range(0, alpha - 1));
+        for (int i = 0; i < m; i++) t[i] = (char)('a' + rng_range(0, alpha - 1));
+        s[n] = t[m] = 0;
+        int pi[200], z[200];
+        prefix_function(s, n, pi); z_function(s, n, z);
+        for (int i = 0; i < n; i++) {
+            int best = 0; for (int k = 1; k <= i; k++) if (memcmp(s, s + i - k + 1, (size_t)k) == 0) best = k;
+            CHECK(pi[i] == best, "pi");
+            int zz = 0; while (i + zz < n && s[zz] == s[i + zz]) zz++;
+            CHECK(z[i] == zz, "z");
+        }
+        int pos[200]; int c = kmp_find(s, n, t, m, pos), c2 = 0;
+        for (int i = 0; i + m <= n; i++) if (memcmp(s + i, t, (size_t)m) == 0) { CHECK(c2 < c && pos[c2] == i, "kmp pos"); c2++; }
+        CHECK(c == c2, "kmp cnt");
+        RHash hs, ht; rh_init(&hs, s, n); rh_init(&ht, t, m);
+        for (int q = 0; q < 30; q++) {
+            int l1 = (int)rng_range(0, n - 1), l2 = (int)rng_range(0, n - 1);
+            int len = (int)rng_range(0, n - (l1 > l2 ? l1 : l2));
+            bool eq = memcmp(s + l1, s + l2, (size_t)len) == 0;
+            CHECK((rh_get(&hs, l1, l1 + len) == rh_get(&hs, l2, l2 + len)) == eq, "rhash");
+            int lcp = 0; while (l1 + lcp < n && l2 + lcp < n && s[l1 + lcp] == s[l2 + lcp]) lcp++;
+            CHECK(rh_lcp(&hs, l1, &hs, l2) == lcp, "lcp");
+        }
+        if (m <= n) CHECK((rh_get(&hs, 0, m) == rh_get(&ht, 0, m)) == (memcmp(s, t, (size_t)m) == 0), "cross rhash");
+        if (n >= 2) { int k = n / 2; CHECK(rh_concat(rh_get(&hs, 0, k), rh_get(&hs, k, n), &hs, n - k) == rh_get(&hs, 0, n), "concat"); }
+        rh_free(&hs); rh_free(&ht);
+    }
+    for (int it = 0; it < 100000; it++) {   /* rh_mul against 128-bit arithmetic */
+        ull a = rng64() % RH_MOD, b = rng64() % RH_MOD;
+#ifdef __SIZEOF_INT128__
+        CHECK(rh_mul(a, b) == (ull)((unsigned __int128)a * b % RH_MOD), "rh_mul");
+#else
+        (void)a; (void)b;
+#endif
+    }
+}
+
+int main(void) {
+    test_sort();   fprintf(stderr, "sort ok\n");
+    test_math();   fprintf(stderr, "math ok\n");
+    test_dsu_bit(); fprintf(stderr, "dsu/bit ok\n");
+    test_seg();    fprintf(stderr, "segtree/lazyseg ok\n");
+    test_heap_vec_hash(); fprintf(stderr, "heap/vec/hashmap ok\n");
+    test_graph();  fprintf(stderr, "graph ok\n");
+    test_str();    fprintf(stderr, "str ok\n");
+    /* quick I/O check */
+    write_ll(LLONG_MIN); write_char(' '); write_ll(LLONG_MAX); write_char(' '); wl(0);
+    flush_out();
+    fprintf(stderr, fails ? "\n%d FAILURES\n" : "\nALL PASSED\n", fails);
+    return fails != 0;
+}
