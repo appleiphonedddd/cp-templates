@@ -4,18 +4,18 @@
  * Compressing first keeps the wavelet matrix small (log N levels instead of log max). */
 #include "../lib/base.h"
 #include "../lib/sort.h"
-#include "../lib/wavelet.h"
+#include "../lib/wavelet_matrix.h"
 
 int main(void) {
     int n = read_int(), q = read_int();
-    ll *a = ALLOC(ll, n), *vals = ALLOC(ll, n);
-    read_arr_ll(a, n);
-    compress_ll(a, n, vals);              /* a[i] -> rank, vals[rank] -> original value */
-    Wavelet w; wm_init(&w, a, n);
+    long long *a = NEW_ARRAY(long long, n), *vals = NEW_ARRAY(long long, n);
+    read_array_long_long(a, n);
+    compress_long_long(a, n, vals);              /* a[i] -> rank, vals[rank] -> original value */
+    WaveletMatrix w; wavelet_init(&w, a, n);
     while (q--) {
         int l = read_int(), r = read_int(), k = read_int();
-        wl(vals[wm_kth(&w, l, r, k)]);
+        print_line(vals[wavelet_kth_smallest(&w, l, r, k)]);
     }
-    flush_out();
+    flush_output();
     return 0;
 }

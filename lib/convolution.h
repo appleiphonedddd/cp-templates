@@ -1,7 +1,7 @@
 /* ============================================================
- * ntt.h — number theoretic transform, polynomial multiplication
+ * convolution.h — number theoretic transform, polynomial multiplication
  *
- *   ll *c = ALLOC(ll, na + nb - 1);
+ *   long long *c = NEW_ARRAY(long long, na + nb - 1);
  *   convolution(a, na, b, nb, c);               // c[k] = sum a[i] * b[k-i] mod 998244353
  *   convolution_mod(a, na, b, nb, c, mod, g);   // another NTT-friendly prime
  *
@@ -20,12 +20,12 @@
  *   - Tiny inputs use the naive O(na * nb) product.
  *
  * Any modulus and exact results (three NTT primes + Chinese remainder):
- *   convolution_anymod(a, na, b, nb, c, 1000000007)   // any mod < 2^31, e.g. 1e9+7
- *   convolution_ll(a, na, b, nb, c)                   // exact, if every c[k] fits in long long
+ *   convolution_any_mod(a, na, b, nb, c, 1000000007)   // any mod < 2^31, e.g. 1e9+7
+ *   convolution_exact(a, na, b, nb, c)                   // exact, if every c[k] fits in long long
  *   (about 3x the time of one convolution_mod)
  * ============================================================ */
-#ifndef CP_NTT_H
-#define CP_NTT_H
+#ifndef CP_CONVOLUTION_H
+#define CP_CONVOLUTION_H
 #include "base.h"
 
 #define NTT_MOD 998244353LL
@@ -112,17 +112,17 @@ static inline void ntt_dit_(const NttMont *M, ntt_u32 *a, int n) {
         }
 }
 
-/* c has room for na + nb - 1 values; inputs may be any ll (they are reduced mod first) */
-static inline void convolution_mod(const ll *a, int na, const ll *b, int nb, ll *c, ll mod, ll g) {
+/* c has room for na + nb - 1 values; inputs may be any long long (they are reduced mod first) */
+static inline void convolution_mod(const long long *a, int na, const long long *b, int nb, long long *c, long long mod, long long g) {
     if (na == 0 || nb == 0) return;
     int need = na + nb - 1;
     if ((na < nb ? na : nb) <= 40) {   /* small: naive is faster */
         for (int i = 0; i < need; i++) c[i] = 0;
         for (int i = 0; i < na; i++) {
-            ll x = a[i] % mod; if (x < 0) x += mod;
+            long long x = a[i] % mod; if (x < 0) x += mod;
             if (x == 0) continue;
             for (int j = 0; j < nb; j++) {
-                ll y = b[j] % mod; if (y < 0) y += mod;
+                long long y = b[j] % mod; if (y < 0) y += mod;
                 c[i + j] = (c[i + j] + x * y) % mod;
             }
         }
@@ -135,10 +135,10 @@ static inline void convolution_mod(const ll *a, int na, const ll *b, int nb, ll 
     bool square = (a == b && na == nb);
     ntt_u32 *fa = (ntt_u32 *)calloc((size_t)n, sizeof(ntt_u32));
     ntt_u32 *fb = square ? fa : (ntt_u32 *)calloc((size_t)n, sizeof(ntt_u32));
-    for (int i = 0; i < na; i++) { ll x = a[i] % mod; if (x < 0) x += mod; fa[i] = ntt_to_(&M, (ntt_u32)x); }
+    for (int i = 0; i < na; i++) { long long x = a[i] % mod; if (x < 0) x += mod; fa[i] = ntt_to_(&M, (ntt_u32)x); }
     ntt_dif_(&M, fa, n);
     if (!square) {
-        for (int i = 0; i < nb; i++) { ll x = b[i] % mod; if (x < 0) x += mod; fb[i] = ntt_to_(&M, (ntt_u32)x); }
+        for (int i = 0; i < nb; i++) { long long x = b[i] % mod; if (x < 0) x += mod; fb[i] = ntt_to_(&M, (ntt_u32)x); }
         ntt_dif_(&M, fb, n);
     }
     for (int i = 0; i < n; i++) fa[i] = ntt_mul_(&M, fa[i], fb[i]);
@@ -148,7 +148,7 @@ static inline void convolution_mod(const ll *a, int na, const ll *b, int nb, ll 
     free(fa);
     if (!square) free(fb);
 }
-static inline void convolution(const ll *a, int na, const ll *b, int nb, ll *c) {
+static inline void convolution(const long long *a, int na, const long long *b, int nb, long long *c) {
     convolution_mod(a, na, b, nb, c, NTT_MOD, 3);
 }
 
@@ -156,62 +156,62 @@ static inline void convolution(const ll *a, int na, const ll *b, int nb, ll *c) 
 #define NTT_P1 754974721LL   /* 45 * 2^24 + 1, g = 11 */
 #define NTT_P2 167772161LL   /*  5 * 2^25 + 1, g = 3  */
 #define NTT_P3 469762049LL   /*  7 * 2^26 + 1, g = 3  */
-static inline ll ntt_inv_mod_(ll a, ll m) {   /* m prime */
-    ll r = 1, e = m - 2; a %= m; if (a < 0) a += m;
+static inline long long ntt_inv_mod_(long long a, long long m) {   /* m prime */
+    long long r = 1, e = m - 2; a %= m; if (a < 0) a += m;
     while (e) { if (e & 1) r = r * a % m; a = a * a % m; e >>= 1; }
     return r;
 }
-static inline void ntt_three_(const ll *a, int na, const ll *b, int nb, ll *c1, ll *c2, ll *c3) {
+static inline void ntt_three_(const long long *a, int na, const long long *b, int nb, long long *c1, long long *c2, long long *c3) {
     convolution_mod(a, na, b, nb, c1, NTT_P1, 11);
     convolution_mod(a, na, b, nb, c2, NTT_P2, 3);
     convolution_mod(a, na, b, nb, c3, NTT_P3, 3);
 }
 /* c[k] = (sum a[i] * b[k-i]) mod `mod`, for any mod in [1, 2^31); exact while
  * min(na, nb) * mod^2 < P1 * P2 * P3 (~2^89), i.e. always for lengths <= 2^23 */
-static inline void convolution_anymod(const ll *a, int na, const ll *b, int nb, ll *c, ll mod) {
+static inline void convolution_any_mod(const long long *a, int na, const long long *b, int nb, long long *c, long long mod) {
     if (na == 0 || nb == 0) return;
     int need = na + nb - 1;
-    ll *ra = (ll *)malloc(sizeof(ll) * (size_t)na), *rb = (ll *)malloc(sizeof(ll) * (size_t)nb);
-    for (int i = 0; i < na; i++) { ll v = a[i] % mod; ra[i] = v < 0 ? v + mod : v; }
-    for (int i = 0; i < nb; i++) { ll v = b[i] % mod; rb[i] = v < 0 ? v + mod : v; }
-    ll *c1 = (ll *)malloc(sizeof(ll) * (size_t)need), *c2 = (ll *)malloc(sizeof(ll) * (size_t)need), *c3 = (ll *)malloc(sizeof(ll) * (size_t)need);
+    long long *ra = (long long *)malloc(sizeof(long long) * (size_t)na), *rb = (long long *)malloc(sizeof(long long) * (size_t)nb);
+    for (int i = 0; i < na; i++) { long long v = a[i] % mod; ra[i] = v < 0 ? v + mod : v; }
+    for (int i = 0; i < nb; i++) { long long v = b[i] % mod; rb[i] = v < 0 ? v + mod : v; }
+    long long *c1 = (long long *)malloc(sizeof(long long) * (size_t)need), *c2 = (long long *)malloc(sizeof(long long) * (size_t)need), *c3 = (long long *)malloc(sizeof(long long) * (size_t)need);
     ntt_three_(ra, na, rb, nb, c1, c2, c3);
-    const ll i1_2 = ntt_inv_mod_(NTT_P1, NTT_P2);
-    const ll i12_3 = ntt_inv_mod_(NTT_P1 % NTT_P3 * (NTT_P2 % NTT_P3) % NTT_P3, NTT_P3);
-    const ll p12_mod = NTT_P1 % mod * (NTT_P2 % mod) % mod, p1_mod = NTT_P1 % mod;
+    const long long i1_2 = ntt_inv_mod_(NTT_P1, NTT_P2);
+    const long long i12_3 = ntt_inv_mod_(NTT_P1 % NTT_P3 * (NTT_P2 % NTT_P3) % NTT_P3, NTT_P3);
+    const long long p12_mod = NTT_P1 % mod * (NTT_P2 % mod) % mod, p1_mod = NTT_P1 % mod;
     for (int i = 0; i < need; i++) {   /* Garner: x = r1 + P1*k2 + P1*P2*k3 */
-        ll k2 = (c2[i] - c1[i] % NTT_P2 + NTT_P2) % NTT_P2 * i1_2 % NTT_P2;
-        ll x12 = c1[i] + NTT_P1 * k2;                                  /* < P1 * P2 < 2^57 */
-        ll k3 = ((c3[i] - x12 % NTT_P3) % NTT_P3 + NTT_P3) % NTT_P3 * i12_3 % NTT_P3;
+        long long k2 = (c2[i] - c1[i] % NTT_P2 + NTT_P2) % NTT_P2 * i1_2 % NTT_P2;
+        long long x12 = c1[i] + NTT_P1 * k2;                                  /* < P1 * P2 < 2^57 */
+        long long k3 = ((c3[i] - x12 % NTT_P3) % NTT_P3 + NTT_P3) % NTT_P3 * i12_3 % NTT_P3;
         c[i] = (c1[i] % mod + p1_mod * (k2 % mod) % mod + p12_mod * (k3 % mod)) % mod;
     }
     free(ra); free(rb); free(c1); free(c2); free(c3);
 }
 /* exact integer convolution (inputs may be negative); correct whenever every
  * true c[k] fits in long long. Same Garner trick as AtCoder Library. */
-static inline void convolution_ll(const ll *a, int na, const ll *b, int nb, ll *c) {
+static inline void convolution_exact(const long long *a, int na, const long long *b, int nb, long long *c) {
     if (na == 0 || nb == 0) return;
     int need = na + nb - 1;
-    ll *c1 = (ll *)malloc(sizeof(ll) * (size_t)need), *c2 = (ll *)malloc(sizeof(ll) * (size_t)need), *c3 = (ll *)malloc(sizeof(ll) * (size_t)need);
+    long long *c1 = (long long *)malloc(sizeof(long long) * (size_t)need), *c2 = (long long *)malloc(sizeof(long long) * (size_t)need), *c3 = (long long *)malloc(sizeof(long long) * (size_t)need);
     ntt_three_(a, na, b, nb, c1, c2, c3);
-    const ull M1 = (ull)NTT_P1, M2 = (ull)NTT_P2, M3 = (ull)NTT_P3;
-    const ull M2M3 = M2 * M3, M1M3 = M1 * M3, M1M2 = M1 * M2, M1M2M3 = M1 * M2 * M3;   /* last one wraps mod 2^64 */
-    const ull i1 = (ull)ntt_inv_mod_((ll)(M2M3 % M1), (ll)M1);
-    const ull i2 = (ull)ntt_inv_mod_((ll)(M1M3 % M2), (ll)M2);
-    const ull i3 = (ull)ntt_inv_mod_((ll)(M1M2 % M3), (ll)M3);
-    const ull offset[5] = {0, 0, M1M2M3, 2 * M1M2M3, 3 * M1M2M3};
+    const unsigned long long M1 = (unsigned long long)NTT_P1, M2 = (unsigned long long)NTT_P2, M3 = (unsigned long long)NTT_P3;
+    const unsigned long long M2M3 = M2 * M3, M1M3 = M1 * M3, M1M2 = M1 * M2, M1M2M3 = M1 * M2 * M3;   /* last one wraps mod 2^64 */
+    const unsigned long long i1 = (unsigned long long)ntt_inv_mod_((long long)(M2M3 % M1), (long long)M1);
+    const unsigned long long i2 = (unsigned long long)ntt_inv_mod_((long long)(M1M3 % M2), (long long)M2);
+    const unsigned long long i3 = (unsigned long long)ntt_inv_mod_((long long)(M1M2 % M3), (long long)M3);
+    const unsigned long long offset[5] = {0, 0, M1M2M3, 2 * M1M2M3, 3 * M1M2M3};
     for (int i = 0; i < need; i++) {
-        ull x = 0;
-        x += ((ull)c1[i] * i1) % M1 * M2M3;
-        x += ((ull)c2[i] * i2) % M2 * M1M3;
-        x += ((ull)c3[i] * i3) % M3 * M1M2;
-        ll sx = (ll)x % (ll)M1; if (sx < 0) sx += (ll)M1;   /* x read as signed, mod M1 */
-        ll diff = c1[i] - sx;
-        if (diff < 0) diff += (ll)M1;
+        unsigned long long x = 0;
+        x += ((unsigned long long)c1[i] * i1) % M1 * M2M3;
+        x += ((unsigned long long)c2[i] * i2) % M2 * M1M3;
+        x += ((unsigned long long)c3[i] * i3) % M3 * M1M2;
+        long long sx = (long long)x % (long long)M1; if (sx < 0) sx += (long long)M1;   /* x read as signed, mod M1 */
+        long long diff = c1[i] - sx;
+        if (diff < 0) diff += (long long)M1;
         x -= offset[diff % 5];
-        c[i] = (ll)x;
+        c[i] = (long long)x;
     }
     free(c1); free(c2); free(c3);
 }
 
-#endif /* CP_NTT_H */
+#endif /* CP_CONVOLUTION_H */

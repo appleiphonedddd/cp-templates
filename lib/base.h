@@ -2,7 +2,7 @@
  * base.h — foundation for every module: headers, types, macros,
  *          fast I/O, random numbers
  *   - Plain C11. Does not use getchar_unlocked (Codeforces runs on Windows).
- *   - Never print with printf("%lld") (old MinGW breaks it); use write_ll.
+ *   - Never print with printf("%lld") (old MinGW breaks it); use print_long_long.
  *   - Also compiles as C++, so on Codeforces you can submit the same file
  *     with the 64-bit G++ compiler for much faster execution.
  * ============================================================ */
@@ -30,36 +30,34 @@
 #define CP_UNUSED
 #endif
 
-typedef long long ll;
-typedef unsigned long long ull;
+/* No type abbreviations: write long long and unsigned long long. */
 
-#define INF_LL  ((ll)4e18)        /* use INF_LL / 2 if you may add two of them */
-#define INF_INT ((int)1e9)
-#define MOD1 998244353LL
-#define MOD2 1000000007LL
+#define LONG_LONG_INFINITY  ((long long)4e18)        /* use LONG_LONG_INFINITY / 2 if you may add two of them */
+#define INT_INFINITY ((int)1e9)
+#define MOD_998244353 998244353LL
+#define MOD_1000000007 1000000007LL
 
-#define REP(i, n)      for (ll i = 0; i < (ll)(n); ++i)
-#define FOR(i, a, b)   for (ll i = (ll)(a); i < (ll)(b); ++i)
-#define RFOR(i, a, b)  for (ll i = (ll)(b) - 1; i >= (ll)(a); --i)
-#define ALLOC(T, n)    ((T *)calloc((size_t)(n) + 1, sizeof(T)))   /* one spare slot, zero-filled */
+/* NEW_ARRAY(type, n): zero-filled array of n elements (plus one spare slot), from calloc.
+ * Same as (type *)calloc(n + 1, sizeof(type)); the cast also makes it valid C++. */
+#define NEW_ARRAY(T, n)    ((T *)calloc((size_t)(n) + 1, sizeof(T)))
 
 /* ---------- small helpers (functions, not macros: no double evaluation) ---------- */
-static inline ll min_ll(ll a, ll b) { return a < b ? a : b; }
-static inline ll max_ll(ll a, ll b) { return a > b ? a : b; }
-static inline ll abs_ll(ll a) { return a < 0 ? -a : a; }
-static inline bool chmin(ll *a, ll b) { if (b < *a) { *a = b; return true; } return false; }
-static inline bool chmax(ll *a, ll b) { if (b > *a) { *a = b; return true; } return false; }
-static inline void swap_ll(ll *a, ll *b) { ll t = *a; *a = *b; *b = t; }
+static inline long long minimum(long long a, long long b) { return a < b ? a : b; }
+static inline long long maximum(long long a, long long b) { return a > b ? a : b; }
+static inline long long absolute_value(long long a) { return a < 0 ? -a : a; }
+static inline bool update_min(long long *a, long long b) { if (b < *a) { *a = b; return true; } return false; }
+static inline bool update_max(long long *a, long long b) { if (b > *a) { *a = b; return true; } return false; }
+static inline void swap_long_long(long long *a, long long *b) { long long t = *a; *a = *b; *b = t; }
 static inline void swap_int(int *a, int *b) { int t = *a; *a = *b; *b = t; }
 /* floor / ceil division that is correct for negative numbers */
-static inline ll floor_div(ll a, ll b) { ll q = a / b; if ((a % b != 0) && ((a < 0) != (b < 0))) q--; return q; }
-static inline ll ceil_div(ll a, ll b)  { return -floor_div(-a, b); }
+static inline long long floor_div(long long a, long long b) { long long q = a / b; if ((a % b != 0) && ((a < 0) != (b < 0))) q--; return q; }
+static inline long long ceil_div(long long a, long long b)  { return -floor_div(-a, b); }
 
 /* ---------- debug: prints to stderr only when compiled with -DLOCAL ---------- */
 #ifdef LOCAL
-#define dbg(...) (fprintf(stderr, __VA_ARGS__), fflush(stderr))
+#define debug_print(...) (fprintf(stderr, __VA_ARGS__), fflush(stderr))
 #else
-#define dbg(...) ((void)0)
+#define debug_print(...) ((void)0)
 #endif
 
 /* ---------- guardrails: checked only with -DLOCAL, free in the submitted program ----------
@@ -71,7 +69,7 @@ static inline ll ceil_div(ll a, ll b)  { return -floor_div(-a, b); }
 #define CP_ASSERT(cond, msg) ((void)0)
 #endif
 
-/* Zero-initialize a struct from DEFINE_VEC / DEFINE_HEAP (or any struct)
+/* Zero-initialize a struct from DEFINE_VECTOR / DEFINE_HEAP (or any struct)
  * without warnings in both C and C++:   VecInt v = ZERO_INIT;            */
 #ifdef __cplusplus
 #define ZERO_INIT {}
@@ -81,11 +79,11 @@ static inline ll ceil_div(ll a, ll b)  { return -floor_div(-a, b); }
 
 /* ============================================================
  * Arena allocator for multi-test problems
- *   NEW(T, n)        zero-filled array of n T's (like ALLOC), from the arena
- *   arena_reset()    frees everything NEW() returned, in O(1); memory is reused
+ *   PER_TEST_ARRAY(T, n)  zero-filled array of n T's (like NEW_ARRAY), from the arena
+ *   arena_reset()    frees everything PER_TEST_ARRAY() returned, in O(1); memory is reused
  * template.c calls arena_reset() after every solve(), so per-test arrays made
- * with NEW() never pile up, even with T = 1e5 test cases. Do not keep pointers
- * from NEW() across test cases. Module structures (Graph, segment trees, ...)
+ * with PER_TEST_ARRAY() never pile up, even with T = 1e5 test cases. Do not keep pointers
+ * from PER_TEST_ARRAY() across test cases. Module structures (Graph, segment trees, ...)
  * still use malloc: call their *_free at the end of solve() if T is large.
  * ============================================================ */
 typedef struct CpArenaChunk_ { struct CpArenaChunk_ *next; size_t cap, used; } CpArenaChunk_;
@@ -117,7 +115,7 @@ static inline void *arena_calloc(size_t n, size_t sz) { void *p = arena_alloc(n 
  * new and memory stays bounded by about twice the largest single test case. */
 static inline void arena_reset(void) {
     if (!cp_arena_head_) return;
-#ifdef LOCAL   /* fill released memory with garbage so stale NEW() pointers fail loudly */
+#ifdef LOCAL   /* fill released memory with garbage so stale PER_TEST_ARRAY() pointers fail loudly */
     for (CpArenaChunk_ *c = cp_arena_head_; c; c = c->next) {
         char *base = (char *)(c + 1);
         base += (16 - ((uintptr_t)base & 15)) & 15;
@@ -132,7 +130,7 @@ static inline void arena_reset(void) {
     cp_arena_head_->used = 0;
     cp_arena_cur_ = cp_arena_head_;
 }
-#define NEW(T, n) ((T *)arena_calloc((size_t)(n) + 1, sizeof(T)))   /* one spare slot, zero-filled */
+#define PER_TEST_ARRAY(T, n) ((T *)arena_calloc((size_t)(n) + 1, sizeof(T)))   /* one spare slot, zero-filled */
 
 /* ============================================================
  * Fast input (block reads with fread)
@@ -144,13 +142,13 @@ static inline void arena_reset(void) {
  * Read into variables first. Separate declarators are fine (they are
  * evaluated left to right):
  *     int u = read_int(), v = read_int();        // OK
- *     es[i] = make_edge(u, v, read_ll());        // OK: only one read in the call
+ *     es[i] = make_edge(u, v, read_long_long());        // OK: only one read in the call
  * ============================================================ */
 #define CP_IBUF (1 << 16)
 static char cp_ibuf_[CP_IBUF];
 static size_t cp_ipos_ = 0, cp_ilen_ = 0;
 
-static inline int gc(void) {
+static inline int read_byte_(void) {
     if (cp_ipos_ == cp_ilen_) {
         cp_ilen_ = fread(cp_ibuf_, 1, CP_IBUF, stdin);
         cp_ipos_ = 0;
@@ -159,91 +157,91 @@ static inline int gc(void) {
     return (unsigned char)cp_ibuf_[cp_ipos_++];
 }
 
-static inline ll read_ll(void) {
-    int c = gc();
-    while (c != EOF && c != '-' && (c < '0' || c > '9')) c = gc();
+static inline long long read_long_long(void) {
+    int c = read_byte_();
+    while (c != EOF && c != '-' && (c < '0' || c > '9')) c = read_byte_();
     if (c == EOF) return 0;
     bool neg = false;
-    if (c == '-') { neg = true; c = gc(); }
-    ll x = 0;
-    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }
+    if (c == '-') { neg = true; c = read_byte_(); }
+    long long x = 0;
+    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = read_byte_(); }
     return neg ? -x : x;
 }
-static inline int read_int(void) { return (int)read_ll(); }
+static inline int read_int(void) { return (int)read_long_long(); }
 
 /* Read one whitespace-separated token into s (must be large enough).
  * Returns its length, or 0 at EOF. */
-static inline int read_str(char *s) {
-    int c = gc(), n = 0;
-    while (c != EOF && c <= ' ') c = gc();
-    while (c != EOF && c > ' ') { s[n++] = (char)c; c = gc(); }
+static inline int read_string(char *s) {
+    int c = read_byte_(), n = 0;
+    while (c != EOF && c <= ' ') c = read_byte_();
+    while (c != EOF && c > ' ') { s[n++] = (char)c; c = read_byte_(); }
     s[n] = '\0';
     return n;
 }
 /* Read one non-whitespace character (e.g. '#' / '.' in grid problems) */
 static inline char read_char(void) {
-    int c = gc();
-    while (c != EOF && c <= ' ') c = gc();
+    int c = read_byte_();
+    while (c != EOF && c <= ' ') c = read_byte_();
     return (char)c;
 }
 /* Read n numbers into an array (0-indexed) */
-static inline void read_arr_ll(ll *a, int n) { for (int i = 0; i < n; i++) a[i] = read_ll(); }
-static inline void read_arr_int(int *a, int n) { for (int i = 0; i < n; i++) a[i] = read_int(); }
+static inline void read_array_long_long(long long *a, int n) { for (int i = 0; i < n; i++) a[i] = read_long_long(); }
+static inline void read_array_int(int *a, int n) { for (int i = 0; i < n; i++) a[i] = read_int(); }
 
 /* ============================================================
  * Fast output (own buffer). Do NOT mix with printf, or the order breaks;
- * call flush_out() first if you really need printf.
+ * call flush_output() first if you really need printf.
  * ============================================================ */
 #define CP_OBUF (1 << 16)
 static char cp_obuf_[CP_OBUF];
 static size_t cp_opos_ = 0;
 
-static inline void flush_out(void) {
+static inline void flush_output(void) {
     fwrite(cp_obuf_, 1, cp_opos_, stdout);
     cp_opos_ = 0;
     fflush(stdout);   /* needed for interactive problems, harmless otherwise */
 }
-static inline void write_char(char c) {
-    if (cp_opos_ == CP_OBUF) flush_out();
+static inline void print_char(char c) {
+    if (cp_opos_ == CP_OBUF) flush_output();
     cp_obuf_[cp_opos_++] = c;
 }
-static inline void write_ll(ll x) {
-    if (cp_opos_ + 24 > CP_OBUF) flush_out();
-    ull u = (ull)x;
+static inline void print_long_long(long long x) {
+    if (cp_opos_ + 24 > CP_OBUF) flush_output();
+    unsigned long long u = (unsigned long long)x;
     if (x < 0) { cp_obuf_[cp_opos_++] = '-'; u = 0ULL - u; }
     char t[24]; int n = 0;
     do { t[n++] = (char)('0' + u % 10); u /= 10; } while (u);
     while (n) cp_obuf_[cp_opos_++] = t[--n];
 }
-static inline void write_str(const char *s) { while (*s) write_char(*s++); }
-static inline void write_double(double x, int prec) {   /* for the occasional real-valued answer */
+static inline void print_string(const char *s) { while (*s) print_char(*s++); }
+static inline void print_double(double x, int prec) {   /* for the occasional real-valued answer */
     char t[64];
     snprintf(t, sizeof t, "%.*f", prec, x);
-    write_str(t);
+    print_string(t);
 }
-/* shorthands: wl = number + newline, ws = number + space */
-static inline void wl(ll x) { write_ll(x); write_char('\n'); }
-static inline void ws(ll x) { write_ll(x); write_char(' '); }
-static inline void yes(void) { write_str("Yes\n"); }   /* AtCoder usually wants Yes/No */
-static inline void no(void)  { write_str("No\n"); }
-static inline void write_arr_ll(const ll *a, int n) {
-    for (int i = 0; i < n; i++) { write_ll(a[i]); write_char(i + 1 == n ? '\n' : ' '); }
-    if (n == 0) write_char('\n');
+/* print_line(x): number + newline; print_with_space(x): number + space */
+static inline void print_line(long long x) { print_long_long(x); print_char('\n'); }
+static inline void print_with_space(long long x) { print_long_long(x); print_char(' '); }
+static inline void print_yes(void) { print_string("Yes\n"); }   /* AtCoder usually wants Yes/No */
+static inline void print_no(void)  { print_string("No\n"); }
+static inline void print_array_long_long(const long long *a, int n) {
+    for (int i = 0; i < n; i++) { print_long_long(a[i]); print_char(i + 1 == n ? '\n' : ' '); }
+    if (n == 0) print_char('\n');
 }
 
 /* ============================================================
  * Random numbers (splitmix64): anti-hack hashing, randomized algorithms
  * ============================================================ */
-static ull cp_rng_state_ = 0;
-static inline ull rng64(void) {
+static unsigned long long cp_rng_state_ = 0;
+static inline unsigned long long random_64bit(void) {
     if (cp_rng_state_ == 0)
-        cp_rng_state_ = (ull)time(NULL) ^ ((ull)(uintptr_t)&cp_rng_state_ << 16) ^ (ull)clock() ^ 0x9E3779B97F4A7C15ULL;
-    ull z = (cp_rng_state_ += 0x9E3779B97F4A7C15ULL);
+        cp_rng_state_ = (unsigned long long)time(NULL) ^ ((unsigned long long)(uintptr_t)&cp_rng_state_ << 16) ^ (unsigned long long)clock() ^ 0x9E3779B97F4A7C15ULL;
+    unsigned long long z = (cp_rng_state_ += 0x9E3779B97F4A7C15ULL);
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
     return z ^ (z >> 31);
 }
 /* uniform random integer in [lo, hi] */
-static inline ll rng_range(ll lo, ll hi) { return lo + (ll)(rng64() % (ull)(hi - lo + 1)); }
+static inline long long random_range(long long lo, long long hi) { return lo + (long long)(random_64bit() % (unsigned long long)(hi - lo + 1)); }
 
 #endif /* CP_BASE_H */

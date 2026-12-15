@@ -1,7 +1,7 @@
 /* ============================================================
  * suffix_array.h — suffix array in O(n) (SA-IS) and LCP array (Kasai, O(n))
  *
- *   int *sa = ALLOC(int, n), *lcp = ALLOC(int, n);
+ *   int *sa = NEW_ARRAY(int, n), *lcp = NEW_ARRAY(int, n);
  *   suffix_array(s, n, sa);        // sa[i] = start of the i-th smallest suffix
  *   lcp_array(s, n, sa, lcp);      // lcp[i] = LCP(suffix sa[i], suffix sa[i+1]), i < n-1
  *

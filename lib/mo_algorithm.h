@@ -1,11 +1,11 @@
 /* ============================================================
- * mo.h — Mo's algorithm for offline range queries, O((n + q) sqrt n) moves
+ * mo_algorithm.h — Mo's algorithm for offline range queries, O((n + q) sqrt n) moves
  *
  * Use it when the answer for [l, r) can be updated in O(1) when the range
  * grows or shrinks by one element (distinct counts, pair counts, mode, ...).
  *
  *   int *L, *R;  (queries are half-open [L[i], R[i]))
- *   int *order = ALLOC(int, q);
+ *   int *order = NEW_ARRAY(int, q);
  *   mo_order(n, L, R, q, order);       // processing order of query indices
  *
  *   int cl = 0, cr = 0;                // current window [cl, cr)
@@ -32,8 +32,8 @@
  * same speed in practice (the compiler inlines the callbacks); differences you
  * may measure come from code alignment, not from the call mechanism.
  * ============================================================ */
-#ifndef CP_MO_H
-#define CP_MO_H
+#ifndef CP_MO_ALGORITHM_H
+#define CP_MO_ALGORITHM_H
 #include "base.h"
 #include "sort.h"
 
@@ -41,13 +41,13 @@ static inline void mo_order(int n, const int *L, const int *R, int q, int *order
     int block = 1;
     if (q > 0) { block = (int)(n / sqrt((double)q)); if (block < 1) block = 1; }
     /* key = block << 42 | (R or reversed R) << 21 | index   (n, q < 2^21) */
-    ll *key = (ll *)malloc(sizeof(ll) * (size_t)(q > 0 ? q : 1));
+    long long *key = (long long *)malloc(sizeof(long long) * (size_t)(q > 0 ? q : 1));
     for (int i = 0; i < q; i++) {
-        ll b = L[i] / block;
-        ll r = (b & 1) ? ((1 << 21) - 1 - R[i]) : R[i];   /* odd blocks: R descending */
+        long long b = L[i] / block;
+        long long r = (b & 1) ? ((1 << 21) - 1 - R[i]) : R[i];   /* odd blocks: R descending */
         key[i] = (b << 42) | (r << 21) | i;
     }
-    sort_ll(key, q);
+    sort_long_long(key, q);
     for (int i = 0; i < q; i++) order[i] = (int)(key[i] & ((1 << 21) - 1));
     free(key);
 }
@@ -81,4 +81,4 @@ static inline void mo_run(int n, const int *L, const int *R, int q,
     free(order);
 }
 
-#endif /* CP_MO_H */
+#endif /* CP_MO_ALGORITHM_H */

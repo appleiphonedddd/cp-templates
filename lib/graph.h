@@ -7,11 +7,11 @@
  *
  *   Or by hand (read into variables first: see the warning in base.h):
  *     int u = read_int() - 1, v = read_int() - 1;
- *     es[i] = make_edge(u, v, read_ll());
+ *     es[i] = make_edge(u, v, read_long_long());
  *
  *   Neighbors of v:
- *     for (int k = g.start[v]; k < g.start[v + 1]; k++) { int to = g.to[k]; ll w = g.w[k]; }
- *   or with the macro:  EACH(k, g, v) { ... g.to[k] ... }
+ *     for (int k = g.start[v]; k < g.start[v + 1]; k++) { int to = g.to[k]; long long w = g.weight[k]; }
+ *   or with the macro:  FOR_EACH_EDGE(k, g, v) { ... g.to[k] ... }
  *
  * CSR is much faster than "one vector per vertex": memory is contiguous,
  * and it is also the least code to write in C.
@@ -21,12 +21,12 @@
 #include "base.h"
 #include "heap.h"
 
-typedef struct { int u, v; ll w; } Edge;
-typedef struct { int n, m; int *start, *to, *eid; ll *w; } Graph;   /* eid[k] = original edge index */
+typedef struct { int u, v; long long weight; } Edge;
+typedef struct { int n, m; int *start, *to, *edge_id; long long *weight; } Graph;   /* edge_id[k] = original edge index */
 
-#define EACH(k, g, v) for (int k = (g).start[v]; k < (g).start[(v) + 1]; k++)
+#define FOR_EACH_EDGE(k, g, v) for (int k = (g).start[v]; k < (g).start[(v) + 1]; k++)
 
-static inline Edge make_edge(int u, int v, ll w) { Edge e; e.u = u; e.v = v; e.w = w; return e; }
+static inline Edge make_edge(int u, int v, long long w) { Edge e; e.u = u; e.v = v; e.weight = w; return e; }
 
 /* Read m edges "u v" (weighted = false, w = 1) or "u v w" in input order.
  * one_indexed = true subtracts 1 from u and v. Returns a malloc'd array. */
@@ -35,7 +35,7 @@ static inline Edge *read_edges(int m, bool one_indexed, bool weighted) {
     for (int i = 0; i < m; i++) {
         int u = read_int();
         int v = read_int();
-        ll w = weighted ? read_ll() : 1;
+        long long w = weighted ? read_long_long() : 1;
         if (one_indexed) { u--; v--; }
         es[i] = make_edge(u, v, w);
     }
@@ -47,20 +47,20 @@ static inline void graph_build(Graph *g, int n, const Edge *es, int m, bool dire
     g->n = n; g->m = tot;
     g->start = (int *)calloc((size_t)n + 2, sizeof(int));
     g->to = (int *)malloc(sizeof(int) * (size_t)(tot + 1));
-    g->eid = (int *)malloc(sizeof(int) * (size_t)(tot + 1));
-    g->w = (ll *)malloc(sizeof(ll) * (size_t)(tot + 1));
+    g->edge_id = (int *)malloc(sizeof(int) * (size_t)(tot + 1));
+    g->weight = (long long *)malloc(sizeof(long long) * (size_t)(tot + 1));
     for (int i = 0; i < m; i++) { g->start[es[i].u + 1]++; if (!directed) g->start[es[i].v + 1]++; }
     for (int i = 0; i < n; i++) g->start[i + 1] += g->start[i];
     int *pos = (int *)malloc(sizeof(int) * (size_t)(n + 1));
     memcpy(pos, g->start, sizeof(int) * (size_t)(n + 1));
     for (int i = 0; i < m; i++) {
-        int k = pos[es[i].u]++; g->to[k] = es[i].v; g->w[k] = es[i].w; g->eid[k] = i;
-        if (!directed) { k = pos[es[i].v]++; g->to[k] = es[i].u; g->w[k] = es[i].w; g->eid[k] = i; }
+        int k = pos[es[i].u]++; g->to[k] = es[i].v; g->weight[k] = es[i].weight; g->edge_id[k] = i;
+        if (!directed) { k = pos[es[i].v]++; g->to[k] = es[i].u; g->weight[k] = es[i].weight; g->edge_id[k] = i; }
     }
     free(pos);
 }
-static inline int graph_deg(const Graph *g, int v) { return g->start[v + 1] - g->start[v]; }
-static inline void graph_free(Graph *g) { free(g->start); free(g->to); free(g->eid); free(g->w); }
+static inline int graph_degree(const Graph *g, int v) { return g->start[v + 1] - g->start[v]; }
+static inline void graph_free(Graph *g) { free(g->start); free(g->to); free(g->edge_id); free(g->weight); }
 
 /* BFS (unweighted shortest paths): dist[v] = -1 if unreachable.
  * order receives the visiting order (may be NULL). */
@@ -81,7 +81,7 @@ static inline void bfs(const Graph *g, int src, int *dist, int *order) {
 }
 
 /* multi-source BFS: every vertex in srcs starts at distance 0 */
-static inline void bfs_multi(const Graph *g, const int *srcs, int ns, int *dist) {
+static inline void bfs_multi_source(const Graph *g, const int *srcs, int ns, int *dist) {
     int *q = (int *)malloc(sizeof(int) * (size_t)(g->n + 1));
     for (int i = 0; i < g->n; i++) dist[i] = -1;
     int head = 0, tail = 0;
@@ -96,28 +96,28 @@ static inline void bfs_multi(const Graph *g, const int *srcs, int ns, int *dist)
     free(q);
 }
 
-/* Dijkstra (non-negative weights): dist[v] = INF_LL if unreachable.
+/* Dijkstra (non-negative weights): dist[v] = LONG_LONG_INFINITY if unreachable.
  * prev may be NULL; otherwise it records predecessors for path restoration. */
-static inline void dijkstra(const Graph *g, int src, ll *dist, int *prev) {
-    for (int i = 0; i < g->n; i++) { dist[i] = INF_LL; if (prev) prev[i] = -1; }
-    HeapDV h = {NULL, 0, 0};
+static inline void dijkstra(const Graph *g, int src, long long *dist, int *prev) {
+    for (int i = 0; i < g->n; i++) { dist[i] = LONG_LONG_INFINITY; if (prev) prev[i] = -1; }
+    HeapDistanceVertex h = {NULL, 0, 0};
     dist[src] = 0;
-    HeapDV_push(&h, make_dv(0, src));
+    HeapDistanceVertex_push(&h, make_distance_vertex(0, src));
     while (h.n) {
-        DV cur = HeapDV_pop(&h);
-        if (cur.d != dist[cur.v]) continue;   /* stale entry */
-        int v = cur.v;
+        DistanceVertex cur = HeapDistanceVertex_pop(&h);
+        if (cur.distance != dist[cur.vertex]) continue;   /* stale entry */
+        int v = cur.vertex;
         for (int k = g->start[v]; k < g->start[v + 1]; k++) {
             int to = g->to[k];
-            ll nd = cur.d + g->w[k];
+            long long nd = cur.distance + g->weight[k];
             if (nd < dist[to]) {
                 dist[to] = nd;
                 if (prev) prev[to] = v;
-                HeapDV_push(&h, make_dv(nd, to));
+                HeapDistanceVertex_push(&h, make_distance_vertex(nd, to));
             }
         }
     }
-    HeapDV_free(&h);
+    HeapDistanceVertex_free(&h);
 }
 
 /* rebuild the src -> t path from prev into path; returns its length (0 if unreachable) */
@@ -130,20 +130,20 @@ static inline int restore_path(const int *prev, int src, int t, int *path) {
 }
 
 /* 0-1 BFS: every edge weight is 0 or 1 */
-static inline void bfs01(const Graph *g, int src, ll *dist) {
+static inline void zero_one_bfs(const Graph *g, int src, long long *dist) {
     int cap = 2 * (2 * g->n + g->m + 2);   /* each dist drops at most twice; room on both ends */
     int *dq = (int *)malloc(sizeof(int) * (size_t)cap);
     int head = cap / 2, tail = cap / 2;
-    for (int i = 0; i < g->n; i++) dist[i] = INF_LL;
+    for (int i = 0; i < g->n; i++) dist[i] = LONG_LONG_INFINITY;
     dist[src] = 0; dq[tail++] = src;
     while (head < tail) {
         int v = dq[head++];
         for (int k = g->start[v]; k < g->start[v + 1]; k++) {
             int to = g->to[k];
-            ll nd = dist[v] + g->w[k];
+            long long nd = dist[v] + g->weight[k];
             if (nd < dist[to]) {
                 dist[to] = nd;
-                if (g->w[k] == 0) dq[--head] = to; else dq[tail++] = to;
+                if (g->weight[k] == 0) dq[--head] = to; else dq[tail++] = to;
             }
         }
     }
@@ -151,20 +151,20 @@ static inline void bfs01(const Graph *g, int src, ll *dist) {
 }
 
 /* Bellman-Ford on a DIRECTED edge list (negative weights allowed), O(nm).
- *   dist[v] = INF_LL   unreachable
- *   dist[v] = -INF_LL  can be made arbitrarily small (a negative cycle reaches it)
+ *   dist[v] = LONG_LONG_INFINITY   unreachable
+ *   dist[v] = -LONG_LONG_INFINITY  can be made arbitrarily small (a negative cycle reaches it)
  * Returns true if some negative cycle is reachable from src.
  * For an undirected graph, add each edge in both directions (any negative
  * undirected edge is itself a negative cycle). */
-static inline bool bellman_ford(int n, const Edge *es, int m, int src, ll *dist) {
-    for (int i = 0; i < n; i++) dist[i] = INF_LL;
+static inline bool bellman_ford(int n, const Edge *es, int m, int src, long long *dist) {
+    for (int i = 0; i < n; i++) dist[i] = LONG_LONG_INFINITY;
     dist[src] = 0;
     for (int it = 0; it < n; it++) {
         bool changed = false;
         for (int i = 0; i < m; i++) {
-            ll du = dist[es[i].u];
-            if (du == INF_LL) continue;
-            if (du + es[i].w < dist[es[i].v]) { dist[es[i].v] = du + es[i].w; changed = true; }
+            long long du = dist[es[i].u];
+            if (du == LONG_LONG_INFINITY) continue;
+            if (du + es[i].weight < dist[es[i].v]) { dist[es[i].v] = du + es[i].weight; changed = true; }
         }
         if (!changed) return false;
     }
@@ -173,9 +173,9 @@ static inline bool bellman_ford(int n, const Edge *es, int m, int src, ll *dist)
     for (int it = 0; it < n; it++) {
         bool changed = false;
         for (int i = 0; i < m; i++) {
-            ll du = dist[es[i].u];
-            if (du == INF_LL || dist[es[i].v] == -INF_LL) continue;
-            if (du == -INF_LL || du + es[i].w < dist[es[i].v]) { dist[es[i].v] = -INF_LL; changed = neg = true; }
+            long long du = dist[es[i].u];
+            if (du == LONG_LONG_INFINITY || dist[es[i].v] == -LONG_LONG_INFINITY) continue;
+            if (du == -LONG_LONG_INFINITY || du + es[i].weight < dist[es[i].v]) { dist[es[i].v] = -LONG_LONG_INFINITY; changed = neg = true; }
         }
         if (!changed) break;
     }
@@ -184,7 +184,7 @@ static inline bool bellman_ford(int n, const Edge *es, int m, int src, ll *dist)
 
 /* topological sort (Kahn, directed graph): order has length n.
  * Returns how many vertices were ordered; < n means there is a cycle. */
-static inline int topo_sort(const Graph *g, int *order) {
+static inline int topological_sort(const Graph *g, int *order) {
     int *indeg = (int *)calloc((size_t)g->n + 1, sizeof(int));
     for (int k = 0; k < g->start[g->n]; k++) indeg[g->to[k]]++;
     int head = 0, tail = 0;
@@ -215,9 +215,9 @@ static inline void tree_bfs(const Graph *g, int root, int *parent, int *depth, i
 }
 
 /* direction vectors for grid problems */
-CP_UNUSED static const int DX4[4] = {1, 0, -1, 0};
-CP_UNUSED static const int DY4[4] = {0, 1, 0, -1};
-CP_UNUSED static const int DX8[8] = {1, 1, 0, -1, -1, -1, 0, 1};
-CP_UNUSED static const int DY8[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+CP_UNUSED static const int DELTA_X4[4] = {1, 0, -1, 0};
+CP_UNUSED static const int DELTA_Y4[4] = {0, 1, 0, -1};
+CP_UNUSED static const int DELTA_X8[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+CP_UNUSED static const int DELTA_Y8[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 
 #endif /* CP_GRAPH_H */

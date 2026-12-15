@@ -5,15 +5,15 @@ set -e
 D=$(mktemp -d); L=$(pwd)/lib; fail=0
 cat > $D/seg.c <<C
 #include "$L/base.h"
-#include "$L/segtree.h"
-static inline ll op(ll a, ll b) { return a + b; }
-static inline ll e(void) { return 0; }
-DEFINE_SEGTREE(S, ll, op, e)
-int main(void) { S t; S_init(&t, 5, NULL); wl(S_prod(&t, 2, 6)); flush_out(); return 0; }
+#include "$L/segment_tree.h"
+static inline long long op(long long a, long long b) { return a + b; }
+static inline long long e(void) { return 0; }
+DEFINE_SEGMENT_TREE(S, long long, op, e)
+int main(void) { S t; S_init(&t, 5, NULL); print_line(S_query(&t, 2, 6)); flush_output(); return 0; }
 C
 cat > $D/arena.c <<C
 #include "$L/base.h"
-int main(void) { ll *a = NEW(ll, 4); a[0] = 42; arena_reset(); wl(a[0]); flush_out(); return 0; }
+int main(void) { long long *a = PER_TEST_ARRAY(long long, 4); a[0] = 42; arena_reset(); print_line(a[0]); flush_output(); return 0; }
 C
 gcc -std=c11 -O2 -DLOCAL $D/seg.c -o $D/seg -lm
 if $D/seg >/dev/null 2>$D/err; then echo "FAIL: out-of-range query was not caught"; fail=1; else grep -q CP_ASSERT $D/err && echo "ok: CP_ASSERT catches a bad range with -DLOCAL"; fi

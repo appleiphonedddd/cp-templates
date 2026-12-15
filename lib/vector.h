@@ -1,17 +1,17 @@
 /* ============================================================
- * vec.h — dynamic array (C's vector), generated for any type by a macro
+ * vector.h — dynamic array (C's vector), generated for any type by a macro
  *
- *   DEFINE_VEC(VecPair, Pair)   // your own element type
+ *   DEFINE_VECTOR(VecPair, Pair)   // your own element type
  *   VecPair v = ZERO_INIT;      // MUST be zero-initialized ({0} also works in C)
  *   VecPair_push(&v, p);  v.a[i];  v.n;  VecPair_pop(&v);  VecPair_free(&v);
  *
- * Predefined: VecInt, VecLL
+ * Predefined: VecInt, VecLongLong
  * ============================================================ */
-#ifndef CP_VEC_H
-#define CP_VEC_H
+#ifndef CP_VECTOR_H
+#define CP_VECTOR_H
 #include "base.h"
 
-#define DEFINE_VEC(Name, T)                                                        \
+#define DEFINE_VECTOR(Name, T)                                                        \
     typedef struct { T *a; int n, cap; } Name;                                     \
     static inline void Name##_reserve(Name *v, int c) {                            \
         if (c <= v->cap) return;                                                   \
@@ -37,7 +37,7 @@
         }                                                                          \
     }
 
-DEFINE_VEC(VecInt, int)
-DEFINE_VEC(VecLL, ll)
+DEFINE_VECTOR(VecInt, int)
+DEFINE_VECTOR(VecLongLong, long long)
 
-#endif /* CP_VEC_H */
+#endif /* CP_VECTOR_H */

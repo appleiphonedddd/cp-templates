@@ -4,15 +4,15 @@
  * O(n) memory (binary lifting needs n log n), O(log n) per query, and it
  * turns paths and subtrees into ranges of an array:
  *   HLD h; hld_init(&h, &g, root);              // g: undirected, connected tree
- *   hld_lca(&h, u, v);  hld_dist(&h, u, v);  hld_wdist(&h, u, v);
- *   hld_kth_ancestor(&h, v, k);  hld_path_kth(&h, u, v, k);
- *   h.pos[v]                                    // index of v in the HLD order (0..n-1)
- *   subtree of v = positions [h.pos[v], h.pos[v] + h.size[v])
- *   int ls[HLD_MAX_SEGS], rs[HLD_MAX_SEGS];
+ *   hld_lca(&h, u, v);  hld_distance(&h, u, v);  hld_weighted_distance(&h, u, v);
+ *   hld_kth_ancestor(&h, v, k);  hld_path_kth_vertex(&h, u, v, k);
+ *   h.position[v]                                    // index of v in the HLD order (0..n-1)
+ *   subtree of v = positions [h.position[v], h.position[v] + h.size[v])
+ *   int ls[HLD_MAX_SEGMENTS], rs[HLD_MAX_SEGMENTS];
  *   int k = hld_path(&h, u, v, ls, rs, edge_mode);   // path u-v as k ranges [ls[i], rs[i])
  *     edge_mode = false: ranges cover every vertex on the path
  *     edge_mode = true : ranges cover the path's edges, each edge stored at its child vertex
- *   Put values in a segment tree at index h.pos[v] to answer path / subtree queries.
+ *   Put values in a segment tree at index h.position[v] to answer path / subtree queries.
  *
  * Non-commutative operations (e.g. composing functions along a path): the
  * ranges come in no particular order; handle the two halves of the path
@@ -26,8 +26,8 @@
 
 typedef struct {
     int n;
-    int *parent, *depth, *size, *heavy, *head, *pos, *at;   /* at[pos[v]] = v */
-    ll *wdepth;
+    int *parent, *depth, *size, *heavy, *head, *position, *vertex_at;   /* vertex_at[position[v]] = v */
+    long long *weighted_depth;
 } HLD;
 
 static inline void hld_init(HLD *h, const Graph *g, int root) {
@@ -38,19 +38,19 @@ static inline void hld_init(HLD *h, const Graph *g, int root) {
     h->size = (int *)malloc(sizeof(int) * (size_t)(n + 1));
     h->heavy = (int *)malloc(sizeof(int) * (size_t)(n + 1));
     h->head = (int *)malloc(sizeof(int) * (size_t)(n + 1));
-    h->pos = (int *)malloc(sizeof(int) * (size_t)(n + 1));
-    h->at = (int *)malloc(sizeof(int) * (size_t)(n + 1));
-    h->wdepth = (ll *)malloc(sizeof(ll) * (size_t)(n + 1));
-    int *order = h->at;                       /* reuse at[] as the BFS queue first */
+    h->position = (int *)malloc(sizeof(int) * (size_t)(n + 1));
+    h->vertex_at = (int *)malloc(sizeof(int) * (size_t)(n + 1));
+    h->weighted_depth = (long long *)malloc(sizeof(long long) * (size_t)(n + 1));
+    int *order = h->vertex_at;                       /* reuse at[] as the BFS queue first */
     for (int i = 0; i < n; i++) { h->parent[i] = -2; h->heavy[i] = -1; h->size[i] = 1; }
     int head = 0, tail = 0;
-    h->parent[root] = -1; h->depth[root] = 0; h->wdepth[root] = 0; order[tail++] = root;
+    h->parent[root] = -1; h->depth[root] = 0; h->weighted_depth[root] = 0; order[tail++] = root;
     while (head < tail) {
         int v = order[head++];
         for (int k = g->start[v]; k < g->start[v + 1]; k++) {
             int to = g->to[k];
             if (h->parent[to] != -2) continue;
-            h->parent[to] = v; h->depth[to] = h->depth[v] + 1; h->wdepth[to] = h->wdepth[v] + g->w[k];
+            h->parent[to] = v; h->depth[to] = h->depth[v] + 1; h->weighted_depth[to] = h->weighted_depth[v] + g->weight[k];
             order[tail++] = to;
         }
     }
@@ -69,7 +69,7 @@ static inline void hld_init(HLD *h, const Graph *g, int root) {
     st[top++] = root; hd[root] = root;
     while (top) {
         int v = st[--top];
-        h->pos[v] = cur++;
+        h->position[v] = cur++;
         for (int k = g->start[v]; k < g->start[v + 1]; k++) {
             int to = g->to[k];
             if (to == h->parent[v] || to == h->heavy[v] || h->parent[to] != v) continue;
@@ -79,7 +79,7 @@ static inline void hld_init(HLD *h, const Graph *g, int root) {
     }
     memcpy(h->head, hd, sizeof(int) * (size_t)n);
     free(hd);
-    for (int v = 0; v < n; v++) h->at[h->pos[v]] = v;
+    for (int v = 0; v < n; v++) h->vertex_at[h->position[v]] = v;
 }
 static inline int hld_lca(const HLD *h, int u, int v) {
     while (h->head[u] != h->head[v]) {
@@ -88,42 +88,42 @@ static inline int hld_lca(const HLD *h, int u, int v) {
     }
     return h->depth[u] < h->depth[v] ? u : v;
 }
-static inline int hld_dist(const HLD *h, int u, int v) { return h->depth[u] + h->depth[v] - 2 * h->depth[hld_lca(h, u, v)]; }
-static inline ll hld_wdist(const HLD *h, int u, int v) { return h->wdepth[u] + h->wdepth[v] - 2 * h->wdepth[hld_lca(h, u, v)]; }
+static inline int hld_distance(const HLD *h, int u, int v) { return h->depth[u] + h->depth[v] - 2 * h->depth[hld_lca(h, u, v)]; }
+static inline long long hld_weighted_distance(const HLD *h, int u, int v) { return h->weighted_depth[u] + h->weighted_depth[v] - 2 * h->weighted_depth[hld_lca(h, u, v)]; }
 static inline int hld_kth_ancestor(const HLD *h, int v, int k) {
     if (k > h->depth[v]) return -1;
     while (h->depth[v] - h->depth[h->head[v]] < k) {
         k -= h->depth[v] - h->depth[h->head[v]] + 1;
         v = h->parent[h->head[v]];
     }
-    return h->at[h->pos[v] - k];
+    return h->vertex_at[h->position[v] - k];
 }
-static inline int hld_path_kth(const HLD *h, int u, int v, int k) {
+static inline int hld_path_kth_vertex(const HLD *h, int u, int v, int k) {
     int w = hld_lca(h, u, v), du = h->depth[u] - h->depth[w], dv = h->depth[v] - h->depth[w];
     if (k > du + dv) return -1;
     if (k <= du) return hld_kth_ancestor(h, u, k);
     return hld_kth_ancestor(h, v, du + dv - k);
 }
 /* path u-v as ranges of positions; order of ranges is unspecified (fine for commutative ops).
- * ls / rs need HLD_MAX_SEGS entries: a path crosses at most 2 log2(n) + 2 chains. */
-#define HLD_MAX_SEGS 64
+ * ls / rs need HLD_MAX_SEGMENTS entries: a path crosses at most 2 log2(n) + 2 chains. */
+#define HLD_MAX_SEGMENTS 64
 static inline int hld_path(const HLD *h, int u, int v, int *ls, int *rs, bool edge_mode) {
     int k = 0;
     CP_ASSERT(0 <= u && u < h->n && 0 <= v && v < h->n, "hld_path: vertex out of range");
     while (h->head[u] != h->head[v]) {
         if (h->depth[h->head[u]] < h->depth[h->head[v]]) { int t = u; u = v; v = t; }
-        CP_ASSERT(k + 1 < HLD_MAX_SEGS, "hld_path: more than HLD_MAX_SEGS ranges");
-        ls[k] = h->pos[h->head[u]]; rs[k] = h->pos[u] + 1; k++;
+        CP_ASSERT(k + 1 < HLD_MAX_SEGMENTS, "hld_path: more than HLD_MAX_SEGMENTS ranges");
+        ls[k] = h->position[h->head[u]]; rs[k] = h->position[u] + 1; k++;
         u = h->parent[h->head[u]];
     }
     if (h->depth[u] > h->depth[v]) { int t = u; u = v; v = t; }   /* u is the LCA */
-    int l = h->pos[u] + (edge_mode ? 1 : 0), r = h->pos[v] + 1;
+    int l = h->position[u] + (edge_mode ? 1 : 0), r = h->position[v] + 1;
     if (l < r) { ls[k] = l; rs[k] = r; k++; }
     return k;
 }
 static inline void hld_free(HLD *h) {
     free(h->parent); free(h->depth); free(h->size); free(h->heavy);
-    free(h->head); free(h->pos); free(h->at); free(h->wdepth);
+    free(h->head); free(h->position); free(h->vertex_at); free(h->weighted_depth);
 }
 
 #endif /* CP_HLD_H */

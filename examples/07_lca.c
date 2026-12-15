@@ -7,14 +7,14 @@
 
 int main(void) {
     int n = read_int(), q = read_int();
-    Edge *es = ALLOC(Edge, n);
+    Edge *es = NEW_ARRAY(Edge, n);
     for (int i = 1; i < n; i++) es[i - 1] = make_edge(read_int(), i, 1);
     Graph g; graph_build(&g, n, es, n - 1, false);
     LCA L; lca_init(&L, &g, 0);
     while (q--) {
         int u = read_int(), v = read_int();
-        wl(lca(&L, u, v));
+        print_line(lca(&L, u, v));
     }
-    flush_out();
+    flush_output();
     return 0;
 }

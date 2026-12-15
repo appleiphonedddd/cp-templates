@@ -6,19 +6,19 @@
 
 int main(void) {
     int n = read_int(), m = read_int(), s = read_int(), t = read_int();
-    Edge *es = ALLOC(Edge, m);
+    Edge *es = NEW_ARRAY(Edge, m);
     for (int i = 0; i < m; i++) {
         int a = read_int(), b = read_int();
-        es[i] = make_edge(a, b, read_ll());
+        es[i] = make_edge(a, b, read_long_long());
     }
     Graph g; graph_build(&g, n, es, m, true);
-    ll *dist = ALLOC(ll, n);
-    int *prev = ALLOC(int, n), *path = ALLOC(int, n);
+    long long *dist = NEW_ARRAY(long long, n);
+    int *prev = NEW_ARRAY(int, n), *path = NEW_ARRAY(int, n);
     dijkstra(&g, s, dist, prev);
-    if (dist[t] == INF_LL) { wl(-1); flush_out(); return 0; }
+    if (dist[t] == LONG_LONG_INFINITY) { print_line(-1); flush_output(); return 0; }
     int len = restore_path(prev, s, t, path);
-    ws(dist[t]); wl(len - 1);
-    for (int i = 0; i + 1 < len; i++) { ws(path[i]); wl(path[i + 1]); }
-    flush_out();
+    print_with_space(dist[t]); print_line(len - 1);
+    for (int i = 0; i + 1 < len; i++) { print_with_space(path[i]); print_line(path[i + 1]); }
+    flush_output();
     return 0;
 }

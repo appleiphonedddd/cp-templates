@@ -9,8 +9,9 @@
  *   Name_push(&h, x);  Name_top(&h);  Name_pop(&h);  h.n (size)  Name_free(&h);
  *
  * Predefined:
- *   MinHeapLL / MaxHeapLL
- *   HeapDV: elements DV {ll d; int v;}, smallest d first (for Dijkstra)
+ *   MinHeapLongLong / MaxHeapLongLong
+ *   HeapDistanceVertex: elements DistanceVertex {long long distance; int vertex;},
+ *                       smallest distance first (used by Dijkstra)
  * ============================================================ */
 #ifndef CP_HEAP_H
 #define CP_HEAP_H
@@ -52,12 +53,14 @@
 
 #define CP_LESS_(a, b) ((a) < (b))
 #define CP_GREATER_(a, b) ((a) > (b))
-DEFINE_HEAP(MinHeapLL, ll, CP_LESS_)
-DEFINE_HEAP(MaxHeapLL, ll, CP_GREATER_)
+DEFINE_HEAP(MinHeapLongLong, long long, CP_LESS_)
+DEFINE_HEAP(MaxHeapLongLong, long long, CP_GREATER_)
 
-typedef struct { ll d; int v; } DV;
-static inline DV make_dv(ll d, int v) { DV r; r.d = d; r.v = v; return r; }
-#define CP_DV_LESS_(a, b) ((a).d < (b).d)
-DEFINE_HEAP(HeapDV, DV, CP_DV_LESS_)
+typedef struct { long long distance; int vertex; } DistanceVertex;
+static inline DistanceVertex make_distance_vertex(long long distance, int vertex) {
+    DistanceVertex r; r.distance = distance; r.vertex = vertex; return r;
+}
+#define CP_DISTANCE_VERTEX_LESS_(a, b) ((a).distance < (b).distance)
+DEFINE_HEAP(HeapDistanceVertex, DistanceVertex, CP_DISTANCE_VERTEX_LESS_)
 
 #endif /* CP_HEAP_H */

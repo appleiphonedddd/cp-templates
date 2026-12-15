@@ -7,11 +7,11 @@
 
 int main(void) {
     int n = read_int();
-    Pt *p = ALLOC(Pt, n), *h = ALLOC(Pt, n + 1);
-    for (int i = 0; i < n; i++) { ll x = read_ll(); ll y = read_ll(); p[i] = pt(x, y); }
+    Point *p = NEW_ARRAY(Point, n), *h = NEW_ARRAY(Point, n + 1);
+    for (int i = 0; i < n; i++) { long long x = read_long_long(); long long y = read_long_long(); p[i] = make_point(x, y); }
     int k = convex_hull_all(p, n, h);
-    wl(k);
-    for (int i = 0; i < k; i++) { ws(h[i].x); wl(h[i].y); }
-    flush_out();
+    print_line(k);
+    for (int i = 0; i < k; i++) { print_with_space(h[i].x); print_line(h[i].y); }
+    flush_output();
     return 0;
 }

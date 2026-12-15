@@ -8,13 +8,13 @@
  *   Name st; Name_init(&st, a, n);
  *   Name_query(&st, l, r);                 // op over a[l, r), requires l < r
  *
- * Predefined: SparseMin / SparseMax for ll, SparseMinInt / SparseMaxInt for int.
- * Memory is n * (log2(n) + 1) elements: for n = 1e6 that is 168 MB with ll but
+ * Predefined: SparseTableMin / SparseTableMax for long long, SparseTableMinInt / SparseTableMaxInt for int.
+ * Memory is n * (log2(n) + 1) elements: for n = 1e6 that is 168 MB with long long but
  * 84 MB with int, so prefer the int versions when values fit. If memory is
  * still too tight, use a segment tree (O(n) memory, O(log n) per query).
  * Custom example:
- *   static inline ll gcd_op(ll a, ll b) { return gcd_ll(a, b); }   // needs math.h
- *   DEFINE_SPARSE_TABLE(SparseGcd, ll, gcd_op)
+ *   static inline long long gcd_op(long long a, long long b) { return gcd(a, b); }   // needs number_theory.h
+ *   DEFINE_SPARSE_TABLE(SparseGcd, long long, gcd_op)
  * ============================================================ */
 #ifndef CP_SPARSE_TABLE_H
 #define CP_SPARSE_TABLE_H
@@ -43,9 +43,9 @@
 
 static inline int min_int_st_(int a, int b) { return a < b ? a : b; }
 static inline int max_int_st_(int a, int b) { return a > b ? a : b; }
-DEFINE_SPARSE_TABLE(SparseMin, ll, min_ll)
-DEFINE_SPARSE_TABLE(SparseMax, ll, max_ll)
-DEFINE_SPARSE_TABLE(SparseMinInt, int, min_int_st_)
-DEFINE_SPARSE_TABLE(SparseMaxInt, int, max_int_st_)
+DEFINE_SPARSE_TABLE(SparseTableMin, long long, minimum)
+DEFINE_SPARSE_TABLE(SparseTableMax, long long, maximum)
+DEFINE_SPARSE_TABLE(SparseTableMinInt, int, min_int_st_)
+DEFINE_SPARSE_TABLE(SparseTableMaxInt, int, max_int_st_)
 
 #endif /* CP_SPARSE_TABLE_H */
